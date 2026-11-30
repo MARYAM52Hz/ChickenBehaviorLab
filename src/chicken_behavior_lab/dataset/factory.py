@@ -211,6 +211,7 @@ class DatasetFactory:
                 "track_id": record.track_id,
                 "start_frame": 0,
                 "end_frame": temporal_length - 1,
+                "node_feature_names": node_feature_names,
             },
         )
         sample.validate()
