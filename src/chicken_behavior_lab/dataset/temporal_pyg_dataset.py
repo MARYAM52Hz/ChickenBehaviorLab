@@ -41,10 +41,25 @@ class TemporalPyGDataset:
             )
 
         expected_keypoint_types = None
+        expected_node_feature_dim = None
+        expected_node_feature_names = None
+        schema_declared = False
         if sample_type is GraphSample:
             expected_keypoint_types = getattr(
                 self.samples[0].graph, "keypoint_types", None
             )
+            expected_node_feature_dim = self.samples[0].graph.node_features.shape[-1]
+            first_metadata = self.samples[0].metadata or {}
+            raw_names = first_metadata.get("node_feature_names")
+            schema_declared = raw_names is not None
+            if schema_declared:
+                expected_node_feature_names = tuple(str(name) for name in raw_names)
+                if len(expected_node_feature_names) != expected_node_feature_dim:
+                    raise ValueError(
+                        "node_feature_names length must match node feature dimension."
+                    )
+                if len(set(expected_node_feature_names)) != len(expected_node_feature_names):
+                    raise ValueError("node_feature_names must be unique.")
 
         for sample in self.samples:
             if not isinstance(sample, (GraphSample, TemporalGraphSample)):
@@ -59,6 +74,26 @@ class TemporalPyGDataset:
             sample.validate()
 
             if isinstance(sample, GraphSample):
+                if sample.graph.node_features.shape[-1] != expected_node_feature_dim:
+                    raise ValueError(
+                        "All temporal graphs in a dataset must use the same node feature dimension."
+                    )
+                metadata = sample.metadata or {}
+                raw_names = metadata.get("node_feature_names")
+                if (raw_names is not None) != schema_declared:
+                    raise ValueError(
+                        "All samples must either declare node_feature_names or omit them consistently."
+                    )
+                if raw_names is not None:
+                    names = tuple(str(name) for name in raw_names)
+                    if len(names) != expected_node_feature_dim or len(set(names)) != len(names):
+                        raise ValueError(
+                            "node_feature_names must be unique and match the node feature dimension."
+                        )
+                    if names != expected_node_feature_names:
+                        raise ValueError(
+                            "All temporal graphs in a dataset must use the same node feature names and order."
+                        )
                 keypoint_types = getattr(sample.graph, "keypoint_types", None)
                 if keypoint_types != expected_keypoint_types:
                     raise ValueError(
