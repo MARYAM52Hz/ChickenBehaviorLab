@@ -128,3 +128,41 @@ def test_legacy_skeleton_graph_rejects_non_integer_edge_index():
     )
     with pytest.raises(TypeError, match="integer dtype"):
         graph.validate()
+
+
+def test_temporal_graph_rejects_non_finite_node_features():
+    import pytest
+    nodes = np.zeros((2, 3, 4), dtype=np.float32)
+    nodes[0, 1, 2] = np.nan
+    graph = TemporalSkeletonGraph(
+        node_features=nodes,
+        edge_index=np.empty((2, 0), dtype=np.int64),
+    )
+    with pytest.raises(ValueError, match="node_features must contain only finite"):
+        graph.validate()
+
+
+def test_temporal_graph_rejects_non_finite_edge_features():
+    import pytest
+    edges = np.asarray([[0, 1], [1, 0]], dtype=np.int64)
+    attrs = np.zeros((2, 2, 3), dtype=np.float32)
+    attrs[1, 0, 1] = np.inf
+    graph = TemporalSkeletonGraph(
+        node_features=np.zeros((2, 2, 4), dtype=np.float32),
+        edge_index=edges,
+        edge_features=attrs,
+    )
+    with pytest.raises(ValueError, match="edge_features must contain only finite"):
+        graph.validate()
+
+
+def test_legacy_graph_rejects_non_finite_node_features():
+    import pytest
+    nodes = np.zeros((3, 4), dtype=np.float32)
+    nodes[1, 0] = np.inf
+    graph = SkeletonGraph(
+        node_features=nodes,
+        edge_index=np.empty((2, 0), dtype=np.int64),
+    )
+    with pytest.raises(ValueError, match="node_features must contain only finite"):
+        graph.validate()
