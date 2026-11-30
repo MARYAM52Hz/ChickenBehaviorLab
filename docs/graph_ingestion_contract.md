@@ -41,7 +41,11 @@ arrays containing only 0 and 1; complex-valued masks are rejected. Graph JSON
 loading preserves the supplied mask values until validation.
 
 All ingestion paths, including legacy inputs without edge metadata, reject
-non-finite node and edge features. Edge arrays must have consistent temporal
+non-finite node and edge features. The in-memory `SkeletonGraph` and
+`TemporalSkeletonGraph` validators enforce the same finite-value rule, so
+constructing a `GraphSample` directly cannot bypass it. The PyG conversion
+also rejects non-finite edge values rather than silently replacing them with
+zeros. Edge arrays must have consistent temporal
 and edge dimensions; an empty edge set is valid when represented as
 `edge_index[2,0]`. For JSON with a declared edge contract, the missing
 trailing edge-feature width of an empty nested list is recovered from
@@ -57,7 +61,7 @@ for finite values, but are not interpreted as the new nine-channel contract.
 This allows older experiments to remain readable while making new-format data
 explicit and auditable.
 
-New data exports should always include `edge_feature_names`. The CVAT adapter and real-video export are still separate future work; this contract does not claim that a CVAT export has been integrated or validated.
+New data exports should always include `edge_feature_names`. When `node_feature_names` is declared, its ordered names are carried with the sample and checked across the complete `TemporalPyGDataset`; mixing declared and undeclared node schemas, changing channel order, or changing the feature dimension is rejected. Legacy datasets that omit names consistently remain supported. The CVAT adapter and real-video export are still separate future work; this contract does not claim that a CVAT export has been integrated or validated.
 
 
 ## In-memory graph and PyG boundary
