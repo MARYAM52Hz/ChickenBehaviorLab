@@ -240,6 +240,12 @@ class GraphJsonLoader:
             edge_features=edge_features,
         )
 
+        metadata = dict(data["metadata"]) if data.get("metadata") is not None else {}
+        if graph_data.get("node_feature_names") is not None:
+            metadata["node_feature_names"] = tuple(
+                str(name) for name in graph_data["node_feature_names"]
+            )
+
         sample = GraphSample(
             graph=graph,
             label=int(data["label"]),
@@ -249,11 +255,7 @@ class GraphJsonLoader:
             sample_id=str(
                 data["sample_id"]
             ),
-            metadata=(
-                dict(data["metadata"])
-                if data.get("metadata") is not None
-                else None
-            ),
+            metadata=metadata or None,
         )
 
         sample.validate()
