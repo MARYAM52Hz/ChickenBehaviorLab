@@ -27,6 +27,15 @@ def _validate_edge_index_dtype(edge_index: np.ndarray) -> None:
         raise TypeError("edge_index must use an integer dtype.")
 
 
+def _validate_finite_features(features: np.ndarray, name: str) -> None:
+    if not np.issubdtype(features.dtype, np.number) or np.issubdtype(
+        features.dtype, np.complexfloating
+    ):
+        raise TypeError(f"{name} must use a real numeric dtype.")
+    if not np.isfinite(features).all():
+        raise ValueError(f"{name} must contain only finite values.")
+
+
 def _validate_binary_mask(mask: np.ndarray, name: str) -> None:
     if mask.dtype == np.bool_:
         return
@@ -132,6 +141,7 @@ class SkeletonGraph:
             )
         if any(size == 0 for size in self.node_features.shape):
             raise ValueError("node_features must have non-zero V and F dimensions.")
+        _validate_finite_features(self.node_features, "node_features")
 
         # -------------------------------------------------
         # Edge index
@@ -174,6 +184,7 @@ class SkeletonGraph:
                     "Number of edge features "
                     "must equal number of edges."
                 )
+            _validate_finite_features(self.edge_features, "edge_features")
 
         # -------------------------------------------------
         # Node mask
@@ -315,6 +326,7 @@ class TemporalSkeletonGraph:
             )
         if any(size == 0 for size in self.node_features.shape):
             raise ValueError("node_features must have non-zero T, V, and F dimensions.")
+        _validate_finite_features(self.node_features, "node_features")
 
         # -------------------------------------------------
         # Edge index
@@ -430,3 +442,6 @@ class TemporalSkeletonGraph:
                     "edge_features edge "
                     "dimension must equal E."
                 )
+            if self.edge_features.shape[2] == 0:
+                raise ValueError("edge_features must have a non-zero feature dimension.")
+            _validate_finite_features(self.edge_features, "edge_features")
