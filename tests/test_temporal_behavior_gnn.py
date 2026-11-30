@@ -151,3 +151,52 @@ def test_temporal_dataset_rejects_mixed_declared_and_undeclared_node_schema():
 
     with pytest.raises(ValueError, match="either declare node_feature_names"):
         TemporalPyGDataset([first, second])
+
+
+def test_valid_video_frame_without_detected_keypoints_is_kept_as_zero_observation():
+    sample = make_sample("missed_detection", 3, 0)
+    sample.graph.frame_mask[1] = True
+    sample.graph.node_mask[1] = False
+    sample.validate()
+
+    dataset = TemporalPyGDataset([sample])
+    batch = next(iter(make_temporal_dataloader(dataset, batch_size=1)))
+    model = make_model()
+    captured = {}
+
+    def capture_sequence(_module, args):
+        captured["sequence"] = args[0].detach().clone()
+
+    hook = model.temporal_encoder.register_forward_pre_hook(capture_sequence)
+    logits = model(batch)
+    hook.remove()
+
+    assert batch.frame_mask[0].tolist() == [True, True, True]
+    assert not batch.node_mask[0, 1].any()
+    assert captured["sequence"].shape[1] == 3
+    assert torch.count_nonzero(captured["sequence"][:, 1, :]) == 0
+    assert torch.isfinite(logits).all()
+
+
+def test_unobserved_frame_is_excluded_from_gru_sequence():
+    sample = make_sample("unobserved_frame", 3, 0)
+    sample.graph.frame_mask[1] = False
+    sample.graph.node_mask[1] = True
+    sample.validate()
+
+    dataset = TemporalPyGDataset([sample])
+    batch = next(iter(make_temporal_dataloader(dataset, batch_size=1)))
+    model = make_model()
+    captured = {}
+
+    def capture_sequence(_module, args):
+        captured["sequence"] = args[0].detach().clone()
+
+    hook = model.temporal_encoder.register_forward_pre_hook(capture_sequence)
+    logits = model(batch)
+    hook.remove()
+
+    assert batch.frame_mask[0].tolist() == [True, False, True]
+    assert not batch.node_mask[0, 1].any()
+    assert captured["sequence"].shape[1] == 2
+    assert torch.isfinite(logits).all()
