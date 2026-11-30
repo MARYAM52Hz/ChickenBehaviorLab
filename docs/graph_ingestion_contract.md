@@ -83,3 +83,18 @@ finite node and edge tensors, and that each `edge_mask` is exactly derived
 from the frame mask and both endpoint node masks. It checks that per-frame
 PyG edge indices and edge attributes agree with the padded temporal tensors
 and their masks before the model consumes them.
+
+
+## Temporal observation and detection-mask semantics
+
+`frame_mask[t]` indicates whether temporal step `t` is an observed frame that belongs to the sample. It does not indicate whether pose detection succeeded.
+
+`node_mask[t, v]` indicates whether keypoint `v` has a usable observation at that frame. The effective node validity used downstream is the conjunction of the frame and node masks.
+
+Consequently:
+
+- An observed frame with no valid keypoints (`frame_mask[t] = true`, all `node_mask[t] = false`) is retained as a zero pooled spatial observation and is passed to the GRU. This preserves the fact that a video frame existed but pose evidence was unavailable.
+- An unobserved or padded timestep (`frame_mask[t] = false`) is excluded from the GRU sequence, even if raw node-mask entries were set.
+- Every sample must still contain at least one valid frame and at least one valid keypoint somewhere in its sequence.
+
+This distinction prevents a pose-detection failure from being silently reinterpreted as a missing video frame. It is an explicit modeling choice; later experiments may compare alternative missing-observation handling, but the current baseline retains observed detection gaps as zero pooled inputs.
