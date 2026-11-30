@@ -130,8 +130,7 @@ class TemporalPyGDataset:
         if not frame_mask.any():
             raise ValueError(f"Sample '{sample.sample_id}' contains no valid frames.")
 
-        finite_nodes = np.all(np.isfinite(x_array), axis=-1)
-        node_mask = node_mask & finite_nodes & frame_mask[:, None]
+        node_mask = node_mask & frame_mask[:, None]
         if not node_mask.any():
             raise ValueError(f"Sample '{sample.sample_id}' contains no valid nodes.")
 
@@ -142,7 +141,6 @@ class TemporalPyGDataset:
         ):
             raise ValueError("edge_index contains a node index outside [0, V).")
 
-        x_array = np.nan_to_num(x_array, nan=0.0, posinf=0.0, neginf=0.0)
         edge_features = graph.edge_features
         edge_attr_tensor = None
         edge_mask = np.zeros((temporal_length, edge_index_array.shape[1]), dtype=bool)
@@ -154,9 +152,7 @@ class TemporalPyGDataset:
             ):
                 raise ValueError("edge_features must have shape (T, E, D).")
             if not np.isfinite(edge_features).all():
-                edge_features = np.nan_to_num(
-                    edge_features, nan=0.0, posinf=0.0, neginf=0.0
-                )
+                raise ValueError("edge_features must contain only finite values.")
             edge_attr_tensor = torch.as_tensor(edge_features, dtype=torch.float32)
 
         if edge_index_array.shape[1]:
@@ -249,25 +245,16 @@ class TemporalPyGDataset:
                     f"with node_features shaped (V, F) per frame; got {features.shape} "
                     f"at frame {frame_index}."
                 )
-            finite_nodes = np.all(np.isfinite(features), axis=-1)
             valid_nodes = (
                 np.asarray(graph.node_mask, dtype=bool)
                 if graph.node_mask is not None
                 else np.ones(features.shape[0], dtype=bool)
             )
-            valid_nodes = valid_nodes & finite_nodes
-            node_frames.append(np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0))
+            node_frames.append(features)
             node_masks.append(valid_nodes)
 
             if has_edge_features:
-                edge_frames.append(
-                    np.nan_to_num(
-                        np.asarray(graph.edge_features, dtype=np.float32),
-                        nan=0.0,
-                        posinf=0.0,
-                        neginf=0.0,
-                    )
-                )
+                edge_frames.append(np.asarray(graph.edge_features, dtype=np.float32))
 
         x_array = np.stack(node_frames, axis=0)
         node_mask = np.stack(node_masks, axis=0)
