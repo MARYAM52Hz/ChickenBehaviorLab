@@ -123,3 +123,31 @@ def test_temporal_gnn_handles_empty_spatial_edge_set_end_to_end():
     logits = model(batch)
     assert logits.shape == (1, 2)
     assert torch.isfinite(logits).all()
+
+
+def test_temporal_dataset_rejects_inconsistent_declared_node_feature_order():
+    import pytest
+
+    names = ("x", "y", "vx", "vy", "ax", "ay", "confidence", "extra")
+    first = make_sample("schema_a", 3, 0)
+    second = make_sample("schema_b", 3, 1)
+    first.metadata["node_feature_names"] = names
+    second.metadata["node_feature_names"] = (
+        "y", "x", "vx", "vy", "ax", "ay", "confidence", "extra"
+    )
+
+    with pytest.raises(ValueError, match="same node feature names and order"):
+        TemporalPyGDataset([first, second])
+
+
+def test_temporal_dataset_rejects_mixed_declared_and_undeclared_node_schema():
+    import pytest
+
+    first = make_sample("schema_declared", 3, 0)
+    second = make_sample("schema_legacy", 3, 1)
+    first.metadata["node_feature_names"] = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence", "extra"
+    )
+
+    with pytest.raises(ValueError, match="either declare node_feature_names"):
+        TemporalPyGDataset([first, second])
