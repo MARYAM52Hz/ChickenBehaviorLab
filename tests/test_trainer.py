@@ -86,3 +86,52 @@ def test_trainer_runs_one_epoch(
     assert len(
         history["train_accuracy"]
     ) == 1
+
+
+
+def test_trainer_rejects_checkpoint_label_mapping_mismatch(tmp_path) -> None:
+    model = TinyClassifier()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        criterion=nn.CrossEntropyLoss(),
+        device="cpu",
+        checkpoint_dir=tmp_path,
+        label_mapping={"class_a": 0, "class_b": 1},
+    )
+    trainer.checkpoint_manager.save(
+        model=model,
+        optimizer=optimizer,
+        epoch=1,
+        label_mapping={"class_a": 1, "class_b": 0},
+    )
+
+    try:
+        trainer.load_checkpoint()
+    except ValueError as exc:
+        assert "does not match" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched label mapping to be rejected.")
+
+
+def test_trainer_restores_label_mapping_when_not_configured(tmp_path) -> None:
+    model = TinyClassifier()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        criterion=nn.CrossEntropyLoss(),
+        device="cpu",
+        checkpoint_dir=tmp_path,
+    )
+    expected_mapping = {"class_a": 0, "class_b": 1}
+    trainer.checkpoint_manager.save(
+        model=model,
+        optimizer=optimizer,
+        epoch=2,
+        label_mapping=expected_mapping,
+    )
+
+    assert trainer.load_checkpoint() == 2
+    assert trainer.label_mapping == expected_mapping
