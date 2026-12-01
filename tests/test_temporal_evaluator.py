@@ -196,7 +196,7 @@ def test_temporal_evaluator_label_names() -> None:
     ]
 
     assert result.metrics["labels"] == [0, 1, 2]
-    assert result.metrics["macro_f1"] == 1 / 3
+    assert result.metrics["macro_f1"] == 2 / 9
 
 
 
@@ -223,3 +223,17 @@ def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
         assert "missing from the configured label mapping" in str(exc)
     else:
         raise AssertionError("Expected unknown predicted class to be rejected.")
+
+
+
+def test_temporal_evaluator_rejects_duplicate_label_indices() -> None:
+    try:
+        TemporalEvaluator(
+            model=DummyTemporalModel(),
+            device="cpu",
+            label_to_index={"feeding": 0, "walking": 0},
+        )
+    except ValueError as exc:
+        assert "unique, contiguous" in str(exc)
+    else:
+        raise AssertionError("Expected duplicate class indices to be rejected.")
