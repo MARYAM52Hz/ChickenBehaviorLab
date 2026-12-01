@@ -160,8 +160,9 @@ def test_temporal_evaluator_confusion_matrix() -> None:
     ]
 
     assert confusion == [
-        [1, 0],
-        [1, 0],
+        [1, 0, 0],
+        [1, 0, 0],
+        [0, 0, 0],
     ]
 
 
@@ -191,4 +192,34 @@ def test_temporal_evaluator_label_names() -> None:
     ] == [
         "feeding",
         "walking",
+        "standing",
     ]
+
+    assert result.metrics["labels"] == [0, 1, 2]
+    assert result.metrics["macro_f1"] == 1 / 3
+
+
+
+def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
+    class UnknownClassModel(torch.nn.Module):
+        def forward(self, batch: TemporalBatch) -> torch.Tensor:
+            logits = torch.zeros(batch.batch_size, 3, device=batch.x.device)
+            logits[:, 2] = 5.0
+            return logits
+
+    evaluator = TemporalEvaluator(
+        model=UnknownClassModel(),
+        device="cpu",
+        index_to_label={0: "feeding", 1: "walking"},
+    )
+
+    class DummyLoader:
+        def __iter__(self):
+            yield make_batch()
+
+    try:
+        evaluator.evaluate(DummyLoader())
+    except ValueError as exc:
+        assert "missing from the configured label mapping" in str(exc)
+    else:
+        raise AssertionError("Expected unknown predicted class to be rejected.")
