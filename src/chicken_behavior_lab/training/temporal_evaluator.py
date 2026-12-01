@@ -76,6 +76,24 @@ class TemporalEvaluator:
             self.label_to_index = dict(
                 label_to_index
             )
+            if any(
+                not isinstance(label, str)
+                or isinstance(index, bool)
+                or not isinstance(index, int)
+                for label, index in self.label_to_index.items()
+            ):
+                raise ValueError(
+                    "label_to_index must map string labels to integer indices."
+                )
+            mapping_indices = list(self.label_to_index.values())
+            if (
+                len(mapping_indices) != len(set(mapping_indices))
+                or sorted(mapping_indices) != list(range(len(mapping_indices)))
+            ):
+                raise ValueError(
+                    "Evaluator class indices must be unique, contiguous, "
+                    "and start at 0."
+                )
             self.index_to_label = {
                 index: label
                 for label, index
