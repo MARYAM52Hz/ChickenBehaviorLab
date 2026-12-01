@@ -93,6 +93,22 @@ class TemporalEvaluator:
                 in self.index_to_label.items()
             }
 
+        if self.index_to_label:
+            indices = list(self.index_to_label)
+            if (
+                any(
+                    isinstance(index, bool) or not isinstance(index, int)
+                    for index in indices
+                )
+                or sorted(indices) != list(range(len(indices)))
+            ):
+                raise ValueError(
+                    "Evaluator class indices must be unique, contiguous, "
+                    "and start at 0."
+                )
+            if len(set(self.index_to_label.values())) != len(self.index_to_label):
+                raise ValueError("Evaluator class labels must be unique.")
+
     @torch.no_grad()
     def evaluate(
         self,
@@ -245,9 +261,19 @@ class TemporalEvaluator:
                 "Cannot evaluate an empty temporal dataset."
             )
 
-        labels = sorted(
-            set(y_true) | set(y_pred)
+        observed_labels = set(y_true) | set(y_pred)
+        labels = (
+            sorted(self.index_to_label)
+            if self.index_to_label
+            else sorted(observed_labels)
         )
+
+        unknown_labels = observed_labels.difference(labels)
+        if unknown_labels:
+            raise ValueError(
+                "Evaluation targets or predictions contain class indices "
+                f"missing from the configured label mapping: {sorted(unknown_labels)}"
+            )
 
         metrics: dict[str, Any] = {
             "accuracy": float(
