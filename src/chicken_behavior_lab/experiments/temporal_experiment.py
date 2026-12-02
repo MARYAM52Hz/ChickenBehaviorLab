@@ -20,6 +20,7 @@ from chicken_behavior_lab.alignment.annotation_graph_aligner import (
     AnnotationGraphAligner,
 )
 from chicken_behavior_lab.annotations.schema import AnnotationSet
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.dataset.preflight import validate_class_coverage
 from chicken_behavior_lab.dataset.split_diagnostics import (
     inspect_split_quality,
@@ -31,6 +32,12 @@ from chicken_behavior_lab.dataset.temporal_pyg_dataset import (
 from chicken_behavior_lab.dataset.temporal_collate import (
     make_temporal_dataloader,
 )
+from chicken_behavior_lab.features.edge_contract import (
+    EDGE_FEATURE_NAMES,
+    build_combined_edge_features,
+)
+from chicken_behavior_lab.features.normalization import MotionFeatureNormalizer
+from chicken_behavior_lab.features.temporal_features import TemporalFeatureSequence
 from chicken_behavior_lab.experiments.manifest import (
     ExperimentManifest,
     set_reproducibility_seed,
@@ -79,6 +86,7 @@ class TemporalExperimentConfig:
 
     device: str = "cpu"
     checkpoint_dir: str = "checkpoints/temporal"
+    normalize_motion_features: bool = False
 
     def validate(self) -> None:
         """Validate configuration values before data preparation or training."""
@@ -152,6 +160,9 @@ class TemporalExperimentConfig:
         ):
             raise ValueError("weight_decay must be a finite non-negative number.")
 
+        if not isinstance(self.normalize_motion_features, bool):
+            raise ValueError("normalize_motion_features must be a boolean.")
+
         if not isinstance(self.device, str) or not self.device.strip():
             raise ValueError("device must be a non-empty string.")
 
@@ -185,6 +196,7 @@ class TemporalExperimentData:
     alignment_result: Any
     split_result: Any
     split_diagnostics: Any
+    normalization_metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
     def train_temporal(self) -> list[Any]:
@@ -382,6 +394,99 @@ def _group_ids(samples: Sequence[Any], group_key: str) -> list[str]:
         groups.add(str(group_id))
 
     return sorted(groups)
+
+
+def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
+    """Adapt one graph sample to the normalizer's explicit T×V×F contract."""
+    graph = sample.graph
+    features = graph.node_features
+    if features.ndim != 3 or features.shape[-1] != 7:
+        raise ValueError(
+            "Motion normalization requires canonical seven-channel node features "
+            "(x, y, vx, vy, ax, ay, confidence)."
+        )
+    keypoint_order = tuple(KeypointType)
+    if features.shape[1] != len(keypoint_order):
+        raise ValueError(
+            "Motion normalization requires the graph node count to match the "
+            "canonical KeypointType order."
+        )
+    metadata = dict(sample.metadata or {})
+    names = metadata.get("node_feature_names")
+    feature_names = (
+        tuple(str(name) for name in names)
+        if names is not None
+        else ("x", "y", "vx", "vy", "ax", "ay", "confidence")
+    )
+    start_frame = int(metadata.get("start_frame", 0))
+    return TemporalFeatureSequence(
+        features=np.asarray(features, dtype=np.float32),
+        frame_mask=np.asarray(graph.frame_mask, dtype=bool).copy(),
+        keypoint_mask=np.asarray(graph.node_mask, dtype=bool).copy(),
+        frame_ids=tuple(str(start_frame + index) for index in range(features.shape[0])),
+        keypoint_types=keypoint_order,
+        feature_names=feature_names,
+    )
+
+
+def _apply_motion_normalization(
+    train_samples: Sequence[Any],
+    validation_samples: Sequence[Any],
+    test_samples: Sequence[Any],
+) -> tuple[MotionFeatureNormalizer, dict[str, Any]]:
+    """Fit exclusively on training samples, then transform all split graphs."""
+    normalizer = MotionFeatureNormalizer()
+    train_sequences = [_normalization_sequence(sample) for sample in train_samples]
+    normalizer.fit(train_sequences)
+
+    for samples in (train_samples, validation_samples, test_samples):
+        for sample in samples:
+            sequence = _normalization_sequence(sample)
+            transformed = normalizer.transform(sequence)
+            graph = sample.graph
+            graph.node_features = transformed.features
+            graph.node_mask = transformed.keypoint_mask
+
+            edge_index = np.asarray(graph.edge_index, dtype=np.int64)
+            edge_features = build_combined_edge_features(
+                transformed.features,
+                edge_index,
+                transformed.feature_names,
+            )
+            edge_valid = (
+                transformed.frame_mask[:, None]
+                & transformed.keypoint_mask[:, edge_index[0]]
+                & transformed.keypoint_mask[:, edge_index[1]]
+            )
+            edge_features[~edge_valid] = 0.0
+            graph.edge_features = edge_features
+            metadata = dict(sample.metadata or {})
+            metadata["node_feature_names"] = list(transformed.feature_names or (
+                "x", "y", "vx", "vy", "ax", "ay", "confidence"
+            ))
+            metadata["edge_feature_names"] = list(EDGE_FEATURE_NAMES)
+            sample.metadata = metadata
+            sample.validate()
+
+    stats = normalizer.statistics
+    if stats is None:
+        raise RuntimeError("Normalizer did not produce fitted statistics.")
+    metadata = {
+        "enabled": True,
+        "fit_scope": "train_only",
+        "method": "body_center_and_hip_distance_plus_zscore_motion",
+        "keypoint_order": [item.value for item in normalizer.keypoint_order],
+        "reference_keypoint": KeypointType.BODY_CENTER.value,
+        "scale_keypoints": [KeypointType.LEFT_HIP.value, KeypointType.RIGHT_HIP.value],
+        "epsilon": normalizer.epsilon,
+        "statistics": {
+            "velocity_mean": stats.velocity_mean.tolist(),
+            "velocity_std": stats.velocity_std.tolist(),
+            "acceleration_mean": stats.acceleration_mean.tolist(),
+            "acceleration_std": stats.acceleration_std.tolist(),
+        },
+    }
+    return normalizer, metadata
 
 
 def _metrics_to_dict(metrics: Any) -> dict[str, Any]:
@@ -616,7 +721,18 @@ class TemporalExperiment:
         validation_temporal_samples = list(validation_samples)
         test_temporal_samples = list(test_samples)
 
-        # 7. Convert annotation-level temporal graphs to PyG datasets.
+        # 7. Optionally fit normalization on train only, then reuse the same
+        # statistics for validation and test. Edge features are rebuilt from
+        # the transformed node features to preserve graph-feature consistency.
+        normalization_metadata: dict[str, Any] = {"enabled": False}
+        if self.config.normalize_motion_features:
+            _, normalization_metadata = _apply_motion_normalization(
+                train_samples,
+                validation_samples,
+                test_samples,
+            )
+
+        # 8. Convert annotation-level temporal graphs to PyG datasets.
         train_dataset = TemporalPyGDataset(
             train_temporal_samples,
             label_to_index=label_mapping,
@@ -644,6 +760,7 @@ class TemporalExperiment:
             alignment_result=alignment_result,
             split_result=split_result,
             split_diagnostics=split_diagnostics,
+            normalization_metadata=normalization_metadata,
         )
 
         self._prepared_data = prepared
@@ -1023,9 +1140,10 @@ class TemporalExperiment:
             ),
             split_group_ids=split_group_ids,
             seed=self.config.training_seed,
-            extra_metadata=_to_serializable(
-                dict(extra_metadata or {})
-            ),
+            extra_metadata=_to_serializable({
+                **dict(extra_metadata or {}),
+                "motion_normalization": data.normalization_metadata,
+            }),
         )
 
     def save_manifest(
