@@ -5,6 +5,12 @@ import pytest
 
 from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.dataset.sample import GraphSample
+from chicken_behavior_lab.annotations.schema import AnnotationSet, BehaviorAnnotation
+from chicken_behavior_lab.experiments.temporal_experiment import (
+    TemporalExperiment,
+)
+from chicken_behavior_lab.features.edge_contract import build_combined_edge_features
+from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
 from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperimentConfig,
     _apply_motion_normalization,
@@ -168,3 +174,125 @@ def test_normalization_config_is_opt_in_and_validated():
     assert TemporalExperimentConfig().normalize_motion_features is False
     with pytest.raises(ValueError, match="must be a boolean"):
         TemporalExperimentConfig(normalize_motion_features="yes").validate()
+
+def test_experiment_prepare_data_applies_train_only_normalization():
+    group_specs = [
+        ("video_001", "feeding", 1.0),
+        ("video_002", "feeding", 2.0),
+        ("video_003", "feeding", 3.0),
+        ("video_004", "walking", 4.0),
+        ("video_005", "walking", 5.0),
+        ("video_006", "walking", 6.0),
+        ("video_007", "resting", 7.0),
+        ("video_008", "resting", 8.0),
+        ("video_009", "resting", 9.0),
+    ]
+    edge_index = np.asarray(
+        [[0, 1, 1, 2], [1, 0, 2, 1]], dtype=np.int64
+    )
+    keypoint_order = tuple(KeypointType)
+    keypoint_indices = {
+        keypoint: keypoint_order.index(keypoint)
+        for keypoint in (
+            KeypointType.BODY_CENTER,
+            KeypointType.LEFT_HIP,
+            KeypointType.RIGHT_HIP,
+        )
+    }
+
+    graph_samples = []
+    annotation_sets = []
+    motion_by_video = {}
+    for video_id, behavior, motion_value in group_specs:
+        motion_by_video[video_id] = motion_value
+        features = np.zeros((4, len(keypoint_order), 7), dtype=np.float32)
+        for frame_index in range(4):
+            features[frame_index, :, 0] = np.arange(len(keypoint_order))
+            features[frame_index, :, 1] = 1.0
+            features[frame_index, :, 2:4] = (
+                motion_value, motion_value + 0.5
+            )
+            features[frame_index, :, 4:6] = (
+                motion_value + 1.0, motion_value + 1.5
+            )
+            features[frame_index, :, 6] = 0.9
+            features[frame_index, keypoint_indices[KeypointType.BODY_CENTER], :2] = (5.0, 5.0)
+            features[frame_index, keypoint_indices[KeypointType.LEFT_HIP], :2] = (0.0, 5.0)
+            features[frame_index, keypoint_indices[KeypointType.RIGHT_HIP], :2] = (10.0, 5.0)
+
+        edge_features = build_combined_edge_features(features, edge_index)
+        graph_samples.append(
+            GraphSample(
+                graph=TemporalSkeletonGraph(
+                    node_features=features,
+                    edge_index=edge_index.copy(),
+                    frame_mask=np.ones(4, dtype=bool),
+                    node_mask=np.ones((4, len(keypoint_order)), dtype=bool),
+                    edge_features=edge_features,
+                ),
+                label=0,
+                behavior_id=behavior,
+                sample_id=f"{video_id}_track_1_annotation",
+                metadata={
+                    "video_id": video_id,
+                    "track_id": "track_1",
+                    "start_frame": 0,
+                    "end_frame": 3,
+                    "keypoint_order": tuple(item.value for item in keypoint_order),
+                    "node_feature_names": (
+                        "x", "y", "vx", "vy", "ax", "ay", "confidence"
+                    ),
+                },
+            )
+        )
+        annotation_sets.append(
+            AnnotationSet(
+                video_id=video_id,
+                annotations=(
+                    BehaviorAnnotation(
+                        annotation_id=f"annotation_{video_id}",
+                        track_id=1,
+                        start_frame=0,
+                        end_frame=3,
+                        behavior_id=behavior,
+                    ),
+                ),
+            )
+        )
+
+    experiment = TemporalExperiment(
+        model_config=None,
+        config=TemporalExperimentConfig(
+            train_ratio=0.67,
+            validation_ratio=0.22,
+            test_ratio=0.11,
+            group_key="video_id",
+            split_seed=42,
+            normalize_motion_features=True,
+        ),
+    )
+    data = experiment.prepare_data(graph_samples, annotation_sets)
+
+    assert data.normalization_metadata["enabled"] is True
+    assert data.normalization_metadata["fit_scope"] == "train_only"
+    expected_velocity_mean = np.mean(
+        [motion_by_video[video_id] for video_id in data.split_result.train_groups]
+    )
+    np.testing.assert_allclose(
+        data.normalization_metadata["statistics"]["velocity_mean"][0],
+        expected_velocity_mean,
+    )
+    for sample in data.train_samples + data.validation_samples + data.test_samples:
+        expected_edges = build_combined_edge_features(
+            sample.graph.node_features,
+            sample.graph.edge_index,
+            tuple(sample.metadata["node_feature_names"]),
+        )
+        edge_valid = (
+            sample.graph.frame_mask[:, None]
+            & sample.graph.node_mask[:, sample.graph.edge_index[0]]
+            & sample.graph.node_mask[:, sample.graph.edge_index[1]]
+        )
+        expected_edges[~edge_valid] = 0.0
+        np.testing.assert_allclose(sample.graph.edge_features, expected_edges)
+
