@@ -10,7 +10,7 @@ from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperiment,
 )
 from chicken_behavior_lab.features.edge_contract import build_combined_edge_features
-from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
+from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph as LegacyTemporalSkeletonGraph
 from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperimentConfig,
     _apply_motion_normalization,
@@ -223,7 +223,7 @@ def test_experiment_prepare_data_applies_train_only_normalization():
         edge_features = build_combined_edge_features(features, edge_index)
         graph_samples.append(
             GraphSample(
-                graph=TemporalSkeletonGraph(
+                graph=LegacyTemporalSkeletonGraph(
                     node_features=features,
                     edge_index=edge_index.copy(),
                     frame_mask=np.ones(4, dtype=bool),
