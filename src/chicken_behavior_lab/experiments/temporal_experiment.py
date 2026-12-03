@@ -410,28 +410,45 @@ def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
         )
 
     metadata = dict(sample.metadata or {})
-    declared_order = getattr(graph, "keypoint_types", None)
-    if declared_order is None:
-        declared_order = metadata.get("keypoint_order")
-    if declared_order is None:
+
+    def parse_keypoint_order(value: Any, source: str) -> tuple[KeypointType, ...] | None:
+        if value is None:
+            return None
+        try:
+            order = tuple(
+                item if isinstance(item, KeypointType) else KeypointType(str(item))
+                for item in value
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"{source} contains unknown or invalid keypoint types."
+            ) from exc
+        if len(order) != features.shape[1] or len(set(order)) != len(order):
+            raise ValueError(
+                f"{source} must uniquely identify every graph node."
+            )
+        return order
+
+    graph_order = parse_keypoint_order(
+        getattr(graph, "keypoint_types", None), "graph.keypoint_types"
+    )
+    metadata_order = parse_keypoint_order(
+        metadata.get("keypoint_order"), "metadata.keypoint_order"
+    )
+    if graph_order is None and metadata_order is None:
         raise ValueError(
             "Motion normalization requires explicit graph.keypoint_types or "
             "metadata.keypoint_order; node order must not be inferred from node count."
         )
-    try:
-        keypoint_order = tuple(
-            item if isinstance(item, KeypointType) else KeypointType(str(item))
-            for item in declared_order
-        )
-    except (TypeError, ValueError) as exc:
-        raise ValueError("The declared keypoint order contains unknown keypoint types.") from exc
     if (
-        len(keypoint_order) != features.shape[1]
-        or len(set(keypoint_order)) != len(keypoint_order)
+        graph_order is not None
+        and metadata_order is not None
+        and graph_order != metadata_order
     ):
         raise ValueError(
-            "The declared keypoint order must uniquely identify every graph node."
+            "graph.keypoint_types and metadata.keypoint_order declare different node orders."
         )
+    keypoint_order = graph_order or metadata_order
 
     names = metadata.get("node_feature_names")
     feature_names = (
