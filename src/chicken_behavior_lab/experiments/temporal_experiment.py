@@ -466,29 +466,43 @@ def _apply_motion_normalization(
     test_samples: Sequence[Any],
 ) -> tuple[MotionFeatureNormalizer, dict[str, Any]]:
     """Fit exclusively on training samples, then transform all split graphs."""
-    train_sequences = [_normalization_sequence(sample) for sample in train_samples]
+    split_samples = (train_samples, validation_samples, test_samples)
+    all_samples = [
+        sample for samples in split_samples for sample in samples
+    ]
+    graph_ids = [id(sample.graph) for sample in all_samples]
+    if len(graph_ids) != len(set(graph_ids)):
+        raise ValueError(
+            "A graph object cannot be shared across train, validation, or test samples."
+        )
+
+    split_sequences = [
+        [_normalization_sequence(sample) for sample in samples]
+        for samples in split_samples
+    ]
+    train_sequences = split_sequences[0]
     if not train_sequences:
         raise ValueError("Training samples cannot be empty for motion normalization.")
     keypoint_order = train_sequences[0].keypoint_types
-    if any(sequence.keypoint_types != keypoint_order for sequence in train_sequences):
-        raise ValueError("All training samples must use the same keypoint order.")
+    if any(
+        sequence.keypoint_types != keypoint_order
+        for sequences in split_sequences
+        for sequence in sequences
+    ):
+        raise ValueError(
+            "Every split must use the same keypoint order fitted from training data."
+        )
 
     normalizer = MotionFeatureNormalizer(keypoint_order=keypoint_order)
     normalizer.fit(train_sequences)
 
-    for samples in (train_samples, validation_samples, test_samples):
-        for sample in samples:
-            sequence = _normalization_sequence(sample)
-            if sequence.keypoint_types != keypoint_order:
-                raise ValueError(
-                    "Every split must use the same keypoint order fitted from training data."
-                )
+    # Prepare every transformed graph before mutating any sample. A malformed
+    # validation/test sample must not leave the training graphs half-normalized.
+    staged_updates = []
+    for samples, sequences in zip(split_samples, split_sequences):
+        for sample, sequence in zip(samples, sequences):
             transformed = normalizer.transform(sequence)
-            graph = sample.graph
-            graph.node_features = transformed.features
-            graph.node_mask = transformed.keypoint_mask
-
-            edge_index = validate_edge_index_input(graph.edge_index)
+            edge_index = validate_edge_index_input(sample.graph.edge_index)
             edge_features = build_combined_edge_features(
                 transformed.features,
                 edge_index,
@@ -500,15 +514,23 @@ def _apply_motion_normalization(
                 & transformed.keypoint_mask[:, edge_index[1]]
             )
             edge_features[~edge_valid] = 0.0
-            graph.edge_features = edge_features
             metadata = dict(sample.metadata or {})
             metadata["keypoint_order"] = [item.value for item in keypoint_order]
             metadata["node_feature_names"] = list(transformed.feature_names or (
                 "x", "y", "vx", "vy", "ax", "ay", "confidence"
             ))
             metadata["edge_feature_names"] = list(EDGE_FEATURE_NAMES)
-            sample.metadata = metadata
-            sample.validate()
+            staged_updates.append(
+                (sample, transformed, edge_features, metadata)
+            )
+
+    for sample, transformed, edge_features, metadata in staged_updates:
+        graph = sample.graph
+        graph.node_features = transformed.features
+        graph.node_mask = transformed.keypoint_mask
+        graph.edge_features = edge_features
+        sample.metadata = metadata
+        sample.validate()
 
     stats = normalizer.statistics
     if stats is None:
