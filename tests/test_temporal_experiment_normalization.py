@@ -151,6 +151,7 @@ def test_normalization_rejects_shared_graph_objects_across_splits():
 
 def test_normalization_rejects_non_binary_temporal_masks():
     sample = make_sample("invalid_mask_video", 1.0)
+    sample.graph.node_mask = sample.graph.node_mask.astype(np.int8)
     sample.graph.node_mask[0, 0] = 2
     with pytest.raises(ValueError, match="node_mask must contain only boolean or 0/1"):
         _apply_motion_normalization([sample], [], [])
