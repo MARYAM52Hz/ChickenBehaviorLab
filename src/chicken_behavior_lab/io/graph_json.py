@@ -245,6 +245,10 @@ class GraphJsonLoader:
             metadata["node_feature_names"] = tuple(
                 str(name) for name in graph_data["node_feature_names"]
             )
+        if graph_data.get("keypoint_order") is not None:
+            metadata["keypoint_order"] = tuple(
+                str(name) for name in graph_data["keypoint_order"]
+            )
 
         sample = GraphSample(
             graph=graph,
