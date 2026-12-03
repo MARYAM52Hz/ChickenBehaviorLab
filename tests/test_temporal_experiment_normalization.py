@@ -103,6 +103,15 @@ def test_normalization_uses_declared_keypoint_order_not_enum_order():
     assert sample.graph.keypoint_types == keypoint_order
 
 
+def test_normalization_rejects_conflicting_graph_and_metadata_keypoint_orders():
+    sample = make_sample("conflicting_order_video", 1.0)
+    sample.metadata["keypoint_order"] = [
+        item.value for item in reversed(KEYPOINTS)
+    ]
+    with pytest.raises(ValueError, match="declare different node orders"):
+        _apply_motion_normalization([sample], [], [])
+
+
 def test_normalization_rejects_missing_keypoint_order():
     sample = make_sample("missing_order_video", 1.0)
     sample.graph.keypoint_types = None
