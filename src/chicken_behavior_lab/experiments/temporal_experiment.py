@@ -36,6 +36,7 @@ from chicken_behavior_lab.dataset.temporal_collate import (
 from chicken_behavior_lab.features.edge_contract import (
     EDGE_FEATURE_NAMES,
     build_combined_edge_features,
+    validate_binary_mask,
     validate_edge_index_input,
 )
 from chicken_behavior_lab.features.normalization import MotionFeatureNormalizer
@@ -452,8 +453,12 @@ def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
         )
     return TemporalFeatureSequence(
         features=np.asarray(features, dtype=np.float32),
-        frame_mask=np.asarray(frame_mask, dtype=bool).copy(),
-        keypoint_mask=np.asarray(node_mask, dtype=bool).copy(),
+        frame_mask=validate_binary_mask(
+            frame_mask, name="frame_mask", shape=(features.shape[0],)
+        ).copy(),
+        keypoint_mask=validate_binary_mask(
+            node_mask, name="node_mask", shape=features.shape[:2]
+        ).copy(),
         frame_ids=tuple(str(item) for item in frame_ids),
         keypoint_types=keypoint_order,
         feature_names=feature_names,
