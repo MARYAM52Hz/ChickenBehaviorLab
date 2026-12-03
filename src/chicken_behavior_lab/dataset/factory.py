@@ -122,7 +122,8 @@ class DatasetFactory:
     @staticmethod
     def _load_feature_file(feature_file: Path) -> tuple[
         np.ndarray, np.ndarray, np.ndarray, np.ndarray | None,
-        np.ndarray | None, tuple[str, ...] | None, tuple[str, ...] | None
+        np.ndarray | None, tuple[str, ...] | None, tuple[str, ...] | None,
+        tuple[str, ...] | None
     ]:
         if not feature_file.exists():
             raise FileNotFoundError(f"Feature file not found: {feature_file}")
@@ -146,19 +147,24 @@ class DatasetFactory:
                 if "node_feature_names" in data
                 else None
             )
+            keypoint_order = (
+                tuple(str(name) for name in data["keypoint_order"].tolist())
+                if "keypoint_order" in data
+                else None
+            )
         if node_features.ndim == 2:
             node_features = node_features[None, ...]
         if edge_attr.ndim == 2:
             edge_attr = edge_attr[None, ...]
         return (
             node_features, edge_index, edge_attr, frame_mask, node_mask,
-            edge_feature_names, node_feature_names
+            edge_feature_names, node_feature_names, keypoint_order
         )
 
     def _build_sample(self, record: AnnotationRecord) -> GraphSample:
         (
             node_features, edge_index, edge_attr, frame_mask, node_mask,
-            edge_feature_names, node_feature_names,
+            edge_feature_names, node_feature_names, keypoint_order,
         ) = self._load_feature_file(record.feature_file)
         node_features = validate_node_feature_array(node_features)
         temporal_length, num_nodes, _ = node_features.shape
@@ -212,6 +218,7 @@ class DatasetFactory:
                 "start_frame": 0,
                 "end_frame": temporal_length - 1,
                 "node_feature_names": node_feature_names,
+                "keypoint_order": keypoint_order,
             },
         )
         sample.validate()
