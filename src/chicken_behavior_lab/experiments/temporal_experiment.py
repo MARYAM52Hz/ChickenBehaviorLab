@@ -36,6 +36,7 @@ from chicken_behavior_lab.dataset.temporal_collate import (
 from chicken_behavior_lab.features.edge_contract import (
     EDGE_FEATURE_NAMES,
     build_combined_edge_features,
+    validate_edge_index_input,
 )
 from chicken_behavior_lab.features.normalization import MotionFeatureNormalizer
 from chicken_behavior_lab.features.temporal_features import TemporalFeatureSequence
@@ -406,25 +407,54 @@ def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
             "Motion normalization requires canonical seven-channel node features "
             "(x, y, vx, vy, ax, ay, confidence)."
         )
-    keypoint_order = tuple(KeypointType)
-    if features.shape[1] != len(keypoint_order):
-        raise ValueError(
-            "Motion normalization requires the graph node count to match the "
-            "canonical KeypointType order."
-        )
+
     metadata = dict(sample.metadata or {})
+    declared_order = getattr(graph, "keypoint_types", None)
+    if declared_order is None:
+        declared_order = metadata.get("keypoint_order")
+    if declared_order is None:
+        raise ValueError(
+            "Motion normalization requires explicit graph.keypoint_types or "
+            "metadata.keypoint_order; node order must not be inferred from node count."
+        )
+    try:
+        keypoint_order = tuple(
+            item if isinstance(item, KeypointType) else KeypointType(str(item))
+            for item in declared_order
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("The declared keypoint order contains unknown keypoint types.") from exc
+    if (
+        len(keypoint_order) != features.shape[1]
+        or len(set(keypoint_order)) != len(keypoint_order)
+    ):
+        raise ValueError(
+            "The declared keypoint order must uniquely identify every graph node."
+        )
+
     names = metadata.get("node_feature_names")
     feature_names = (
         tuple(str(name) for name in names)
         if names is not None
         else ("x", "y", "vx", "vy", "ax", "ay", "confidence")
     )
-    start_frame = int(metadata.get("start_frame", 0))
+    frame_mask = getattr(graph, "frame_mask", None)
+    node_mask = getattr(graph, "node_mask", None)
+    if frame_mask is None:
+        frame_mask = np.ones(features.shape[0], dtype=bool)
+    if node_mask is None:
+        node_mask = np.ones(features.shape[:2], dtype=bool)
+    frame_ids = getattr(graph, "frame_ids", None)
+    if frame_ids is None:
+        start_frame = int(metadata.get("start_frame", 0))
+        frame_ids = tuple(
+            str(start_frame + index) for index in range(features.shape[0])
+        )
     return TemporalFeatureSequence(
         features=np.asarray(features, dtype=np.float32),
-        frame_mask=np.asarray(graph.frame_mask, dtype=bool).copy(),
-        keypoint_mask=np.asarray(graph.node_mask, dtype=bool).copy(),
-        frame_ids=tuple(str(start_frame + index) for index in range(features.shape[0])),
+        frame_mask=np.asarray(frame_mask, dtype=bool).copy(),
+        keypoint_mask=np.asarray(node_mask, dtype=bool).copy(),
+        frame_ids=tuple(str(item) for item in frame_ids),
         keypoint_types=keypoint_order,
         feature_names=feature_names,
     )
@@ -436,19 +466,29 @@ def _apply_motion_normalization(
     test_samples: Sequence[Any],
 ) -> tuple[MotionFeatureNormalizer, dict[str, Any]]:
     """Fit exclusively on training samples, then transform all split graphs."""
-    normalizer = MotionFeatureNormalizer()
     train_sequences = [_normalization_sequence(sample) for sample in train_samples]
+    if not train_sequences:
+        raise ValueError("Training samples cannot be empty for motion normalization.")
+    keypoint_order = train_sequences[0].keypoint_types
+    if any(sequence.keypoint_types != keypoint_order for sequence in train_sequences):
+        raise ValueError("All training samples must use the same keypoint order.")
+
+    normalizer = MotionFeatureNormalizer(keypoint_order=keypoint_order)
     normalizer.fit(train_sequences)
 
     for samples in (train_samples, validation_samples, test_samples):
         for sample in samples:
             sequence = _normalization_sequence(sample)
+            if sequence.keypoint_types != keypoint_order:
+                raise ValueError(
+                    "Every split must use the same keypoint order fitted from training data."
+                )
             transformed = normalizer.transform(sequence)
             graph = sample.graph
             graph.node_features = transformed.features
             graph.node_mask = transformed.keypoint_mask
 
-            edge_index = np.asarray(graph.edge_index, dtype=np.int64)
+            edge_index = validate_edge_index_input(graph.edge_index)
             edge_features = build_combined_edge_features(
                 transformed.features,
                 edge_index,
@@ -462,6 +502,7 @@ def _apply_motion_normalization(
             edge_features[~edge_valid] = 0.0
             graph.edge_features = edge_features
             metadata = dict(sample.metadata or {})
+            metadata["keypoint_order"] = [item.value for item in keypoint_order]
             metadata["node_feature_names"] = list(transformed.feature_names or (
                 "x", "y", "vx", "vy", "ax", "ay", "confidence"
             ))
