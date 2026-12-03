@@ -110,6 +110,36 @@ def test_normalization_rejects_missing_keypoint_order():
         _apply_motion_normalization([sample], [], [])
 
 
+def test_invalid_validation_schema_does_not_partially_mutate_training_graphs():
+    train = make_sample("train_video", 1.0)
+    validation = make_sample("validation_video", 101.0)
+    validation.graph.keypoint_types = None
+    original_train_features = train.graph.node_features.copy()
+
+    with pytest.raises(ValueError, match="explicit graph.keypoint_types"):
+        _apply_motion_normalization([train], [validation], [])
+
+    np.testing.assert_array_equal(train.graph.node_features, original_train_features)
+
+
+def test_normalization_rejects_shared_graph_objects_across_splits():
+    shared = make_sample("shared_video", 1.0)
+    validation_wrapper = GraphSample(
+        graph=shared.graph,
+        label=shared.label,
+        behavior_id=shared.behavior_id,
+        sample_id="validation_wrapper",
+        metadata={
+            "video_id": "validation_video",
+            "track_id": "track_1",
+            "start_frame": 0,
+            "end_frame": 1,
+        },
+    )
+    with pytest.raises(ValueError, match="cannot be shared"):
+        _apply_motion_normalization([shared], [validation_wrapper], [])
+
+
 def test_normalization_requires_canonical_seven_channel_features():
     sample = make_sample("train_video", 1.0)
     sample.graph.node_features = sample.graph.node_features[:, :, :4]
