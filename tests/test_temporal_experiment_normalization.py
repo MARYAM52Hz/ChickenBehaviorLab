@@ -9,7 +9,7 @@ from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperimentConfig,
     _apply_motion_normalization,
 )
-from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
+from chicken_behavior_lab.graphs.temporal_skeleton_graph import TemporalSkeletonGraph
 
 
 KEYPOINTS = tuple(KeypointType)
@@ -19,14 +19,18 @@ EDGE_INDEX = np.asarray(
 )
 
 
-def make_sample(sample_id: str, velocity: float) -> GraphSample:
-    features = np.zeros((2, len(KEYPOINTS), 7), dtype=np.float32)
-    center = KEYPOINTS.index(KeypointType.BODY_CENTER)
-    left = KEYPOINTS.index(KeypointType.LEFT_HIP)
-    right = KEYPOINTS.index(KeypointType.RIGHT_HIP)
+def make_sample(
+    sample_id: str,
+    velocity: float,
+    keypoint_order: tuple[KeypointType, ...] = KEYPOINTS,
+) -> GraphSample:
+    features = np.zeros((2, len(keypoint_order), 7), dtype=np.float32)
+    center = keypoint_order.index(KeypointType.BODY_CENTER)
+    left = keypoint_order.index(KeypointType.LEFT_HIP)
+    right = keypoint_order.index(KeypointType.RIGHT_HIP)
 
     for frame in range(2):
-        features[frame, :, 0] = np.arange(len(KEYPOINTS), dtype=np.float32)
+        features[frame, :, 0] = np.arange(len(keypoint_order), dtype=np.float32)
         features[frame, :, 1] = 1.0
         features[frame, center, :2] = (5.0, 5.0)
         features[frame, left, :2] = (0.0, 5.0)
@@ -39,8 +43,10 @@ def make_sample(sample_id: str, velocity: float) -> GraphSample:
         node_features=features,
         edge_index=EDGE_INDEX.copy(),
         frame_mask=np.ones(2, dtype=bool),
-        node_mask=np.ones((2, len(KEYPOINTS)), dtype=bool),
+        node_mask=np.ones((2, len(keypoint_order)), dtype=bool),
         edge_features=np.zeros((2, EDGE_INDEX.shape[1], 9), dtype=np.float32),
+        frame_ids=("0", "1"),
+        keypoint_types=keypoint_order,
     )
     return GraphSample(
         graph=graph,
@@ -86,6 +92,22 @@ def test_normalization_rebuilds_edge_features_from_transformed_nodes():
     np.testing.assert_allclose(graph.edge_features[:, :, 0], expected_dx)
     assert metadata["statistics"]["velocity_mean"] == [1.0, 2.0]
     assert graph.edge_features.shape == (2, EDGE_INDEX.shape[1], 9)
+
+
+def test_normalization_uses_declared_keypoint_order_not_enum_order():
+    keypoint_order = tuple(reversed(KEYPOINTS))
+    sample = make_sample("reordered_video", 1.0, keypoint_order)
+    _, metadata = _apply_motion_normalization([sample], [], [])
+
+    assert metadata["keypoint_order"] == [item.value for item in keypoint_order]
+    assert sample.graph.keypoint_types == keypoint_order
+
+
+def test_normalization_rejects_missing_keypoint_order():
+    sample = make_sample("missing_order_video", 1.0)
+    sample.graph.keypoint_types = None
+    with pytest.raises(ValueError, match="explicit graph.keypoint_types"):
+        _apply_motion_normalization([sample], [], [])
 
 
 def test_normalization_requires_canonical_seven_channel_features():
