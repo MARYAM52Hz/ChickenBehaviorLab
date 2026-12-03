@@ -8,13 +8,11 @@ from chicken_behavior_lab.dataset.sample import GraphSample
 from chicken_behavior_lab.annotations.schema import AnnotationSet, BehaviorAnnotation
 from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperiment,
-)
-from chicken_behavior_lab.features.edge_contract import build_combined_edge_features
-from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph as LegacyTemporalSkeletonGraph
-from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperimentConfig,
     _apply_motion_normalization,
 )
+from chicken_behavior_lab.features.edge_contract import build_combined_edge_features
+from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph as LegacyTemporalSkeletonGraph
 from chicken_behavior_lab.graphs.temporal_skeleton_graph import TemporalSkeletonGraph
 
 
