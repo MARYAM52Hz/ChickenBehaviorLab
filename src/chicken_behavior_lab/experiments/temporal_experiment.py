@@ -1088,6 +1088,9 @@ class TemporalExperiment:
             device=device,
             label_mapping=prepared.label_mapping,
             checkpoint_dir=str(checkpoint_dir),
+            checkpoint_metadata={
+                "motion_normalization": prepared.normalization_metadata,
+            },
         )
 
         history = trainer.fit(
