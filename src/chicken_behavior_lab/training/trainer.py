@@ -492,6 +492,51 @@ class Trainer:
             map_location=self.device,
         )
 
+        saved_mapping = checkpoint.get("label_mapping")
+        if saved_mapping is None:
+            saved_mapping = checkpoint.get("label_to_index")
+
+        if saved_mapping is not None:
+            if not isinstance(saved_mapping, dict):
+                raise TypeError(
+                    "Checkpoint label mapping must be a dictionary."
+                )
+            if any(
+                not isinstance(label, str)
+                or isinstance(index, bool)
+                or not isinstance(index, int)
+                for label, index in saved_mapping.items()
+            ):
+                raise ValueError(
+                    "Checkpoint label mapping must map string labels "
+                    "to integer class indices."
+                )
+            saved_indices = list(saved_mapping.values())
+            if (
+                len(saved_indices) != len(set(saved_indices))
+                or sorted(saved_indices) != list(range(len(saved_indices)))
+            ):
+                raise ValueError(
+                    "Checkpoint label mapping indices must be unique, "
+                    "contiguous, and start at 0."
+                )
+
+            if self.label_mapping and self.label_mapping != saved_mapping:
+                raise ValueError(
+                    "Checkpoint label mapping does not match the trainer "
+                    "label mapping. Refusing to load weights with a "
+                    "different class-to-index contract."
+                )
+
+            if not self.label_mapping:
+                self.label_mapping = dict(saved_mapping)
+
+        elif self.label_mapping:
+            raise ValueError(
+                "Checkpoint does not contain a label mapping, so its output "
+                "class indices cannot be verified against the trainer."
+            )
+
         epoch = self.checkpoint_manager.restore(
             checkpoint,
             model=self.model,
