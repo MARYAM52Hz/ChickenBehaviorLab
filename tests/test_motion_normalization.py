@@ -68,6 +68,40 @@ def test_normalizer_requires_fit_before_transform():
         MotionFeatureNormalizer().transform(make_sequence())
 
 
+def test_normalizer_metadata_round_trip_preserves_transform():
+    training = make_sequence()
+    normalizer = MotionFeatureNormalizer()
+    normalizer.fit([training])
+
+    metadata = normalizer.to_metadata()
+    restored = MotionFeatureNormalizer.from_metadata(metadata)
+
+    original_output = normalizer.transform(make_sequence())
+    restored_output = restored.transform(make_sequence())
+    np.testing.assert_allclose(
+        restored_output.features, original_output.features, rtol=0.0, atol=0.0
+    )
+    np.testing.assert_array_equal(
+        restored_output.keypoint_mask, original_output.keypoint_mask
+    )
+    np.testing.assert_array_equal(
+        restored_output.frame_mask, original_output.frame_mask
+    )
+    assert restored.keypoint_order == normalizer.keypoint_order
+    assert restored.reference_keypoint == normalizer.reference_keypoint
+    assert restored.scale_keypoints == normalizer.scale_keypoints
+
+
+def test_normalizer_metadata_rejects_non_positive_standard_deviation():
+    normalizer = MotionFeatureNormalizer()
+    normalizer.fit([make_sequence()])
+    metadata = normalizer.to_metadata()
+    metadata["statistics"]["velocity_std"][0] = 0.0
+
+    with pytest.raises(ValueError, match="standard deviations must be positive"):
+        MotionFeatureNormalizer.from_metadata(metadata)
+
+
 def test_fit_excludes_frames_without_required_body_landmarks():
     sequence = make_sequence()
     left = tuple(KeypointType).index(KeypointType.LEFT_HIP)
