@@ -554,24 +554,7 @@ def _apply_motion_normalization(
         sample.metadata = metadata
         sample.validate()
 
-    stats = normalizer.statistics
-    if stats is None:
-        raise RuntimeError("Normalizer did not produce fitted statistics.")
-    metadata = {
-        "enabled": True,
-        "fit_scope": "train_only",
-        "method": "body_center_and_hip_distance_plus_zscore_motion",
-        "keypoint_order": [item.value for item in normalizer.keypoint_order],
-        "reference_keypoint": KeypointType.BODY_CENTER.value,
-        "scale_keypoints": [KeypointType.LEFT_HIP.value, KeypointType.RIGHT_HIP.value],
-        "epsilon": normalizer.epsilon,
-        "statistics": {
-            "velocity_mean": stats.velocity_mean.tolist(),
-            "velocity_std": stats.velocity_std.tolist(),
-            "acceleration_mean": stats.acceleration_mean.tolist(),
-            "acceleration_std": stats.acceleration_std.tolist(),
-        },
-    }
+    metadata = normalizer.to_metadata()
     return normalizer, metadata
 
 
