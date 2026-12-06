@@ -130,3 +130,23 @@ def test_report_is_json_compatible():
     assert payload["is_valid"] is True
     assert payload["class_counts"]["train"] == {"feeding": 1}
     assert payload["sample_counts"]["test"] == 1
+
+
+
+def test_track_split_reports_video_overlap_even_when_track_groups_are_disjoint():
+    train = [make_sample("tr1", "feeding", "shared_video", track_id=1)]
+    validation = [make_sample("va1", "feeding", "shared_video", track_id=2)]
+    test = [make_sample("te1", "feeding", "test_video", track_id=3)]
+
+    report = inspect_split_quality(
+        train,
+        validation,
+        test,
+        group_key="track_id",
+    )
+
+    # Track identities are disjoint, but the same source recording is shared.
+    assert not report.has_group_leakage
+    assert report.has_video_leakage
+    assert report.video_overlaps["train_validation"] == ["shared_video"]
+    assert report.to_dict()["has_video_leakage"] is True
