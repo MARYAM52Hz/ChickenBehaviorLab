@@ -21,6 +21,7 @@ class SplitDiagnosticsReport:
     class_group_counts: dict[str, int]
     class_split_coverage: dict[str, dict[str, bool]]
     group_overlaps: dict[str, list[str]]
+    video_overlaps: dict[str, list[str]]
     duplicate_sample_ids: list[str]
     train_classes: list[str]
     validation_only_classes: list[str]
@@ -30,6 +31,11 @@ class SplitDiagnosticsReport:
     def has_group_leakage(self) -> bool:
         """Return whether any grouping identity appears in multiple splits."""
         return any(bool(groups) for groups in self.group_overlaps.values())
+
+    @property
+    def has_video_leakage(self) -> bool:
+        """Return whether a source video appears in multiple splits."""
+        return any(bool(videos) for videos in self.video_overlaps.values())
 
     @property
     def has_unknown_classes(self) -> bool:
@@ -68,6 +74,11 @@ class SplitDiagnosticsReport:
                 name: list(groups)
                 for name, groups in self.group_overlaps.items()
             },
+            "has_video_leakage": self.has_video_leakage,
+            "video_overlaps": {
+                name: list(videos)
+                for name, videos in self.video_overlaps.items()
+            },
             "duplicate_sample_ids": list(self.duplicate_sample_ids),
             "train_classes": list(self.train_classes),
             "validation_only_classes": list(self.validation_only_classes),
@@ -85,7 +96,7 @@ def _group_id(sample: GraphSample, group_key: str) -> str:
             raise ValueError(
                 f"Sample {sample.sample_id!r} has no valid video_id."
             )
-        return str(video_id)
+        return str(video_id).strip()
 
     if group_key == "track_id":
         track_id = metadata.get("track_id")
@@ -101,8 +112,9 @@ def _group_id(sample: GraphSample, group_key: str) -> str:
                 f"Sample {sample.sample_id!r} has no valid video_id "
                 "required for track-level split diagnostics."
             )
+        canonical_video_id = str(video_id).strip()
         canonical_track_id = normalize_track_id(track_id)
-        return f"{video_id}::track::{canonical_track_id}"
+        return f"{canonical_video_id}::track::{canonical_track_id}"
 
     raise ValueError("group_key must be either 'video_id' or 'track_id'.")
 
@@ -159,6 +171,21 @@ def inspect_split_quality(
         "train_validation": sorted(groups["train"] & groups["validation"]),
         "train_test": sorted(groups["train"] & groups["test"]),
         "validation_test": sorted(groups["validation"] & groups["test"]),
+    }
+
+    # Always report source-video overlap, even when the selected split unit is
+    # track_id. Track-disjoint samples can still share recording conditions.
+    video_groups = {
+        split_name: {
+            str((sample.metadata or {}).get("video_id")).strip()
+            for sample in samples
+        }
+        for split_name, samples in splits.items()
+    }
+    video_overlaps = {
+        "train_validation": sorted(video_groups["train"] & video_groups["validation"]),
+        "train_test": sorted(video_groups["train"] & video_groups["test"]),
+        "validation_test": sorted(video_groups["validation"] & video_groups["test"]),
     }
 
     sample_id_counts: Counter[str] = Counter(
@@ -221,6 +248,7 @@ def inspect_split_quality(
         },
         class_split_coverage=class_split_coverage,
         group_overlaps=group_overlaps,
+        video_overlaps=video_overlaps,
         duplicate_sample_ids=duplicate_sample_ids,
         train_classes=sorted(train_classes),
         validation_only_classes=sorted(validation_classes - train_classes),

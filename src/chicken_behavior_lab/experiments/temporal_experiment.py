@@ -22,6 +22,7 @@ from chicken_behavior_lab.alignment.annotation_graph_aligner import (
 )
 from chicken_behavior_lab.annotations.schema import AnnotationSet
 from chicken_behavior_lab.core.enums.keypoints import KeypointType
+from chicken_behavior_lab.core.identifiers import normalize_track_id
 from chicken_behavior_lab.dataset.preflight import validate_class_coverage
 from chicken_behavior_lab.dataset.split_diagnostics import (
     inspect_split_quality,
@@ -375,6 +376,8 @@ def _group_ids(samples: Sequence[Any], group_key: str) -> list[str]:
 
         if group_key == "video_id":
             group_id = metadata.get("video_id")
+            if group_id is not None:
+                group_id = str(group_id).strip()
         elif group_key == "track_id":
             track_id = metadata.get("track_id")
             video_id = metadata.get("video_id")
@@ -382,7 +385,9 @@ def _group_ids(samples: Sequence[Any], group_key: str) -> list[str]:
             if track_id is None:
                 group_id = None
             elif video_id is not None:
-                group_id = f"{video_id}::track::{track_id}"
+                canonical_video_id = str(video_id).strip()
+                canonical_track_id = normalize_track_id(track_id)
+                group_id = f"{canonical_video_id}::track::{canonical_track_id}"
             else:
                 group_id = f"track::{track_id}"
         else:
@@ -554,24 +559,7 @@ def _apply_motion_normalization(
         sample.metadata = metadata
         sample.validate()
 
-    stats = normalizer.statistics
-    if stats is None:
-        raise RuntimeError("Normalizer did not produce fitted statistics.")
-    metadata = {
-        "enabled": True,
-        "fit_scope": "train_only",
-        "method": "body_center_and_hip_distance_plus_zscore_motion",
-        "keypoint_order": [item.value for item in normalizer.keypoint_order],
-        "reference_keypoint": KeypointType.BODY_CENTER.value,
-        "scale_keypoints": [KeypointType.LEFT_HIP.value, KeypointType.RIGHT_HIP.value],
-        "epsilon": normalizer.epsilon,
-        "statistics": {
-            "velocity_mean": stats.velocity_mean.tolist(),
-            "velocity_std": stats.velocity_std.tolist(),
-            "acceleration_mean": stats.acceleration_mean.tolist(),
-            "acceleration_std": stats.acceleration_std.tolist(),
-        },
-    }
+    metadata = normalizer.to_metadata()
     return normalizer, metadata
 
 
@@ -1088,6 +1076,9 @@ class TemporalExperiment:
             device=device,
             label_mapping=prepared.label_mapping,
             checkpoint_dir=str(checkpoint_dir),
+            checkpoint_metadata={
+                "motion_normalization": prepared.normalization_metadata,
+            },
         )
 
         history = trainer.fit(
