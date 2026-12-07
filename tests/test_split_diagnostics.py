@@ -150,3 +150,14 @@ def test_track_split_reports_video_overlap_even_when_track_groups_are_disjoint()
     assert report.has_video_leakage
     assert report.video_overlaps["train_validation"] == ["shared_video"]
     assert report.to_dict()["has_video_leakage"] is True
+
+
+def test_video_overlap_uses_canonical_whitespace_trimmed_ids():
+    train = [make_sample("tr1", "feeding", " shared_video ")]
+    validation = [make_sample("va1", "feeding", "shared_video")]
+    test = [make_sample("te1", "feeding", "test_video")]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.video_overlaps["train_validation"] == ["shared_video"]
+    assert report.has_group_leakage
