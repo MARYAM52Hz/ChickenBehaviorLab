@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from chicken_behavior_lab.dataset.sample import GraphSample
-from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
 
 
 @dataclass(slots=True)
@@ -96,7 +96,7 @@ def _group_id(sample: GraphSample, group_key: str) -> str:
             raise ValueError(
                 f"Sample {sample.sample_id!r} has no valid video_id."
             )
-        return str(video_id).strip()
+        return normalize_video_id(video_id)
 
     if group_key == "track_id":
         track_id = metadata.get("track_id")
@@ -112,7 +112,7 @@ def _group_id(sample: GraphSample, group_key: str) -> str:
                 f"Sample {sample.sample_id!r} has no valid video_id "
                 "required for track-level split diagnostics."
             )
-        canonical_video_id = str(video_id).strip()
+        canonical_video_id = normalize_video_id(video_id)
         canonical_track_id = normalize_track_id(track_id)
         return f"{canonical_video_id}::track::{canonical_track_id}"
 
@@ -177,7 +177,7 @@ def inspect_split_quality(
     # track_id. Track-disjoint samples can still share recording conditions.
     video_groups = {
         split_name: {
-            str((sample.metadata or {}).get("video_id")).strip()
+            normalize_video_id((sample.metadata or {}).get("video_id"))
             for sample in samples
         }
         for split_name, samples in splits.items()
