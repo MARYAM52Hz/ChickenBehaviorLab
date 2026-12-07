@@ -14,6 +14,26 @@ _WINDOWS_RESERVED_NAMES = {
 }
 
 
+
+def normalize_video_id(value: str | int) -> str:
+    """Return a stable, non-empty string video identifier.
+
+    Video identifiers are treated as opaque IDs: surrounding whitespace is
+    removed, but case and path spelling are preserved to avoid conflating
+    distinct source identifiers. Booleans and unsupported object types are
+    rejected rather than silently stringified.
+    """
+    if isinstance(value, bool):
+        raise ValueError("video_id must not be a boolean.")
+    if isinstance(value, Integral):
+        return str(int(value))
+    if not isinstance(value, str):
+        raise TypeError("video_id must be a string or integer.")
+    normalized = value.strip()
+    if not normalized:
+        raise ValueError("video_id must not be empty.")
+    return normalized
+
 def normalize_track_id(value: str | int) -> str:
     """Return a stable string track ID.
 
