@@ -573,7 +573,7 @@ def build_group_id(sample, group_by: str = "video") -> str:
             raise ValueError("Track-level splitting requires metadata.video_id.")
         if track_id is None:
             raise ValueError("Track-level splitting requires metadata.track_id.")
-        canonical_video_id = str(video_id).strip()
+        canonical_video_id = normalize_video_id(video_id)
         return f"{canonical_video_id}::track::{normalize_track_id(track_id)}"
 
     raise ValueError("group_by must be 'video'/'video_id' or 'track'/'track_id'.")
