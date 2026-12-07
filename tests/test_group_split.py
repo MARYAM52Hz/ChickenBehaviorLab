@@ -5,7 +5,9 @@ import pytest
 
 from chicken_behavior_lab.dataset.group_split import (
     GroupAwareSplitter,
+    build_group_id,
 )
+from chicken_behavior_lab.core.identifiers import normalize_video_id
 from chicken_behavior_lab.dataset.sample import (
     GraphSample,
 )
@@ -307,3 +309,17 @@ def test_train_validation_group_split_rejects_single_group() -> None:
 
     with pytest.raises(ValueError, match="At least two distinct groups"):
         group_train_validation_split(dataset, group_by="video")
+
+
+def test_video_id_whitespace_is_canonicalized_consistently():
+    padded = make_sample("padded", " video_a ", 1)
+    canonical = make_sample("canonical", "video_a", 2)
+
+    assert build_group_id(padded, "video") == build_group_id(canonical, "video")
+    assert build_group_id(padded, "video") == "video_a"
+
+
+@pytest.mark.parametrize("value", [None, "", "   ", True, object()])
+def test_normalize_video_id_rejects_missing_or_unsupported_values(value):
+    with pytest.raises((TypeError, ValueError)):
+        normalize_video_id(value)
