@@ -732,6 +732,14 @@ class TemporalExperiment:
                     f"Duplicate sample IDs detected across splits: {duplicates}"
                 )
 
+        if getattr(split_diagnostics, "duplicate_source_intervals", None):
+            duplicates = split_diagnostics.duplicate_source_intervals
+            if duplicates:
+                raise ValueError(
+                    "Duplicate source intervals detected across splits: "
+                    f"{duplicates}"
+                )
+
         # Explicitly check IDs across splits as a second guard.
         split_ids = {
             "train": set(_sample_ids(train_samples)),
