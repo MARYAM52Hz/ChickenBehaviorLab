@@ -132,11 +132,26 @@ class AnnotationGraphAligner:
                 start_frame=start_frame,
                 end_frame=end_frame,
             ):
-                raise ValueError(
-                    "Annotations do not fully cover the GraphSample interval "
-                    f"(sample_id='{graph_sample.sample_id}', "
-                    f"start_frame={start_frame}, end_frame={end_frame})."
+                metadata = dict(graph_sample.metadata or {})
+                metadata.update(
+                    {
+                        "alignment_status": "unlabeled",
+                        "alignment_reason": "partial_annotation_coverage",
+                        "matched_annotation_ids": [
+                            item.annotation_id for item in matched
+                        ],
+                    }
                 )
+                unlabeled_samples.append(
+                    GraphSample(
+                        graph=graph_sample.graph,
+                        label=graph_sample.label,
+                        behavior_id=graph_sample.behavior_id,
+                        sample_id=graph_sample.sample_id,
+                        metadata=metadata,
+                    )
+                )
+                continue
 
             behavior_ids = tuple(sorted({item.behavior_id for item in matched}))
             if len(behavior_ids) > 1:
@@ -152,19 +167,12 @@ class AnnotationGraphAligner:
                     raise ValueError(self._format_conflict_message(conflict))
                 continue
 
-            # All matches share one behavior label. If several same-label
-            # intervals overlap, prefer the most specific interval and then
-            # stable annotation ID ordering for deterministic provenance.
-            annotation = min(
-                matched,
-                key=lambda item: (
-                    item.duration_frames,
-                    item.start_frame,
-                    item.end_frame,
-                    item.annotation_id or "",
-                ),
+            # All matches share one behavior label. Preserve every matching
+            # annotation as provenance; a single fragment must not stand in
+            # for the complete evidence supporting the sample-level label.
+            labeled_samples.append(
+                self._apply_annotations(graph_sample, matched)
             )
-            labeled_samples.append(self._apply_annotation(graph_sample, annotation))
 
         result = AlignmentResult(
             labeled_samples=labeled_samples,
@@ -279,24 +287,57 @@ class AnnotationGraphAligner:
         return next_uncovered > end_frame
 
     @staticmethod
-    def _apply_annotation(
+    def _apply_annotations(
         graph_sample: GraphSample,
-        annotation: BehaviorAnnotation,
+        annotations: Sequence[BehaviorAnnotation],
     ) -> GraphSample:
-        """Return a new graph sample with annotation provenance metadata."""
+        """Return a labeled sample with complete, deterministic annotation provenance."""
+        if not annotations:
+            raise ValueError("At least one annotation is required to label a sample.")
+
+        ordered = sorted(
+            annotations,
+            key=lambda item: (
+                item.start_frame,
+                item.end_frame,
+                item.annotation_id or "",
+            ),
+        )
+        behavior_ids = {item.behavior_id for item in ordered}
+        if len(behavior_ids) != 1:
+            raise ValueError("All annotations applied to one sample must share a behavior.")
+
+        provenance = [
+            {
+                "annotation_id": item.annotation_id,
+                "annotator_id": item.annotator_id,
+                "start_frame": item.start_frame,
+                "end_frame": item.end_frame,
+                "confidence": item.confidence,
+                "attributes": dict(item.attributes),
+            }
+            for item in ordered
+        ]
         metadata = dict(graph_sample.metadata or {})
         metadata.update(
             {
-                "annotation_id": annotation.annotation_id,
-                "annotator_id": annotation.annotator_id,
-                "annotation_confidence": annotation.confidence,
-                "annotation_attributes": dict(annotation.attributes),
+                # Keep the legacy scalar fields meaningful for single-annotation
+                # samples. For composite evidence, use the complete provenance
+                # list rather than selecting one fragment as representative.
+                "annotation_id": ordered[0].annotation_id if len(ordered) == 1 else None,
+                "annotator_id": ordered[0].annotator_id if len(ordered) == 1 else None,
+                "annotation_confidence": ordered[0].confidence if len(ordered) == 1 else None,
+                "annotation_attributes": dict(ordered[0].attributes) if len(ordered) == 1 else {},
+                "annotation_ids": [item.annotation_id for item in ordered],
+                "annotation_provenance": provenance,
+                "alignment_status": "labeled",
+                "alignment_reason": "full_annotation_coverage",
             }
         )
         return GraphSample(
             graph=graph_sample.graph,
             label=graph_sample.label,
-            behavior_id=annotation.behavior_id,
+            behavior_id=ordered[0].behavior_id,
             sample_id=graph_sample.sample_id,
             metadata=metadata,
         )
