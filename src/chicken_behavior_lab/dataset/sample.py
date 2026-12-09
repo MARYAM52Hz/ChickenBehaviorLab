@@ -74,12 +74,12 @@ class GraphSample:
         if "start_frame" in self.metadata:
             start_frame = self.metadata["start_frame"]
 
-            if not isinstance(
+            if isinstance(start_frame, bool) or not isinstance(
                 start_frame,
                 (int, np.integer),
             ):
                 raise TypeError(
-                    "metadata.start_frame must be an integer."
+                    "metadata.start_frame must be an integer frame index, not a boolean."
                 )
 
             if start_frame < 0:
@@ -90,12 +90,12 @@ class GraphSample:
         if "end_frame" in self.metadata:
             end_frame = self.metadata["end_frame"]
 
-            if not isinstance(
+            if isinstance(end_frame, bool) or not isinstance(
                 end_frame,
                 (int, np.integer),
             ):
                 raise TypeError(
-                    "metadata.end_frame must be an integer."
+                    "metadata.end_frame must be an integer frame index, not a boolean."
                 )
 
             if end_frame < 0:
