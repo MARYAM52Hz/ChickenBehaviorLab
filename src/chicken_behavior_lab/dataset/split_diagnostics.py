@@ -23,6 +23,7 @@ class SplitDiagnosticsReport:
     group_overlaps: dict[str, list[str]]
     video_overlaps: dict[str, list[str]]
     duplicate_sample_ids: list[str]
+    duplicate_source_intervals: list[str]
     train_classes: list[str]
     validation_only_classes: list[str]
     test_only_classes: list[str]
@@ -48,6 +49,7 @@ class SplitDiagnosticsReport:
         return (
             not self.has_group_leakage
             and not self.duplicate_sample_ids
+            and not self.duplicate_source_intervals
             and not self.has_unknown_classes
         )
 
@@ -80,6 +82,7 @@ class SplitDiagnosticsReport:
                 for name, videos in self.video_overlaps.items()
             },
             "duplicate_sample_ids": list(self.duplicate_sample_ids),
+            "duplicate_source_intervals": list(self.duplicate_source_intervals),
             "train_classes": list(self.train_classes),
             "validation_only_classes": list(self.validation_only_classes),
             "test_only_classes": list(self.test_only_classes),
@@ -199,6 +202,42 @@ def inspect_split_quality(
         if count > 1
     )
 
+    # Distinct sample IDs must not disguise the same source interval.
+    # This is exact-interval detection; partial overlaps remain separate.
+    source_interval_counts: Counter[tuple[str, str, int, int]] = Counter()
+    for samples in splits.values():
+        for sample in samples:
+            metadata = sample.metadata or {}
+            video_id = metadata.get("video_id")
+            track_id = metadata.get("track_id")
+            start_frame = metadata.get("start_frame")
+            end_frame = metadata.get("end_frame")
+            if (
+                video_id is None
+                or track_id is None
+                or isinstance(start_frame, bool)
+                or not isinstance(start_frame, int)
+                or isinstance(end_frame, bool)
+                or not isinstance(end_frame, int)
+                or start_frame < 0
+                or end_frame < start_frame
+            ):
+                continue
+            key = (
+                normalize_video_id(video_id),
+                normalize_track_id(track_id),
+                start_frame,
+                end_frame,
+            )
+            source_interval_counts[key] += 1
+
+    duplicate_source_intervals = sorted(
+        f"{video_id}::{track_id}::frames::{start_frame}-{end_frame}"
+        for (video_id, track_id, start_frame, end_frame), count
+        in source_interval_counts.items()
+        if count > 1
+    )
+
     sample_counts = {
         split_name: len(samples)
         for split_name, samples in splits.items()
@@ -250,6 +289,7 @@ def inspect_split_quality(
         group_overlaps=group_overlaps,
         video_overlaps=video_overlaps,
         duplicate_sample_ids=duplicate_sample_ids,
+        duplicate_source_intervals=duplicate_source_intervals,
         train_classes=sorted(train_classes),
         validation_only_classes=sorted(validation_classes - train_classes),
         test_only_classes=sorted(test_classes - train_classes),
