@@ -78,3 +78,54 @@ def test_partial_overlap_remains_allowed_when_full_coverage_is_disabled():
     result = aligner.align([make_sample()], annotation_set)
 
     assert result.num_labeled == 1
+
+
+def test_no_matching_annotation_is_reported_as_unlabeled_even_with_full_coverage():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    annotation_set = AnnotationSet(video_id="video_001", annotations=())
+
+    result = aligner.align([make_sample()], annotation_set)
+
+    assert result.num_labeled == 0
+    assert result.num_unlabeled == 1
+    assert result.num_conflicts == 0
+    assert result.unlabeled_samples[0].sample_id == "sample_001"
+
+
+def test_multiple_same_behavior_intervals_can_cover_full_sample():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    annotation_set = AnnotationSet(
+        video_id="video_001",
+        annotations=(
+            annotation(10, 12),
+            annotation(13, 16),
+            annotation(17, 19),
+        ),
+    )
+
+    result = aligner.align([make_sample()], annotation_set)
+
+    assert result.num_labeled == 1
+    assert result.num_unlabeled == 0
+    assert result.labeled_samples[0].behavior_id == "feeding"
+
+
+def test_different_behaviors_within_sample_are_rejected_as_conflict():
+    aligner = AnnotationGraphAligner(
+        strict_conflicts=False,
+        require_full_coverage=True,
+    )
+    annotation_set = AnnotationSet(
+        video_id="video_001",
+        annotations=(
+            annotation(10, 14, "feeding"),
+            annotation(15, 19, "drinking"),
+        ),
+    )
+
+    result = aligner.align([make_sample()], annotation_set)
+
+    assert result.num_labeled == 0
+    assert result.num_unlabeled == 0
+    assert result.num_conflicts == 1
+    assert result.conflicts[0].behavior_ids == ("drinking", "feeding")
