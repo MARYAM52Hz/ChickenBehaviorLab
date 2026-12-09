@@ -56,6 +56,15 @@ def make_graph_sample(
     )
 
 
+@pytest.mark.parametrize("frame_field", ["start_frame", "end_frame"])
+def test_graph_sample_rejects_boolean_frame_indices(frame_field: str) -> None:
+    sample = make_graph_sample(10)
+    sample.metadata[frame_field] = True
+
+    with pytest.raises(TypeError, match=frame_field):
+        sample.validate()
+
+
 def test_temporal_graph_sample() -> None:
     graphs = [
         make_graph_sample(0),
