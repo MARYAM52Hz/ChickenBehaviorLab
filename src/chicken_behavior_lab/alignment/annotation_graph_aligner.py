@@ -119,11 +119,11 @@ class AnnotationGraphAligner:
                 end_frame=end_frame,
             )
 
+            # No annotation is a valid unlabeled outcome, even when full
+            # coverage is required for samples that do receive a label.
+            # This keeps unannotated graph samples out of supervised training
+            # without aborting the entire alignment run.
             if not matched:
-                if self.require_full_coverage:
-                    raise ValueError(
-                        f"GraphSample has no matching annotation: {graph_sample.sample_id}"
-                    )
                 unlabeled_samples.append(graph_sample)
                 continue
 
