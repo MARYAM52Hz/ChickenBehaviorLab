@@ -161,3 +161,33 @@ def test_video_overlap_uses_canonical_whitespace_trimmed_ids():
 
     assert report.video_overlaps["train_validation"] == ["shared_video"]
     assert report.has_group_leakage
+
+
+def test_distinct_sample_ids_with_same_source_interval_are_detected():
+    train = [make_sample("train-copy", "feeding", "video_a", track_id=1)]
+    validation = [make_sample("validation-copy", "feeding", "video_a", track_id=1)]
+    test = [make_sample("test-unique", "feeding", "video_b", track_id=1)]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.duplicate_source_intervals == [
+        "video_a::track_1::frames::0-10"
+    ]
+    assert not report.is_valid
+    assert report.to_dict()["duplicate_source_intervals"] == [
+        "video_a::track_1::frames::0-10"
+    ]
+
+
+def test_partial_source_interval_overlap_is_not_exact_duplicate():
+    train = [make_sample("train-window", "feeding", "video_a", track_id=1)]
+    validation = [
+        make_sample("validation-window", "feeding", "video_a", track_id=1)
+    ]
+    validation[0].metadata["start_frame"] = 5
+    validation[0].metadata["end_frame"] = 15
+    test = [make_sample("test-unique", "feeding", "video_b", track_id=1)]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.duplicate_source_intervals == []
