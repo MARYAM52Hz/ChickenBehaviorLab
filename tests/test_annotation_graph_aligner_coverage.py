@@ -234,5 +234,5 @@ def test_duplicate_annotation_sets_for_same_video_are_rejected():
         AnnotationSet(video_id="video_001", annotations=(annotation(10, 19, "walking"),)),
     )
 
-    with pytest.raises(ValueError, match="one AnnotationSet per video_id"):
+    with pytest.raises(ValueError, match="Only one AnnotationSet is allowed per video_id"):
         aligner.align([make_sample()], annotation_sets)
