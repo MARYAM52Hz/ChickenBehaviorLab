@@ -27,12 +27,25 @@ def make_sample(start_frame: int = 10, end_frame: int = 19) -> GraphSample:
     )
 
 
-def annotation(start_frame: int, end_frame: int, behavior_id: str = "feeding") -> BehaviorAnnotation:
+def annotation(
+    start_frame: int,
+    end_frame: int,
+    behavior_id: str = "feeding",
+    *,
+    annotation_id: str | None = None,
+    annotator_id: str | None = None,
+    confidence: float | None = None,
+    attributes: dict | None = None,
+) -> BehaviorAnnotation:
     return BehaviorAnnotation(
         track_id=1,
         behavior_id=behavior_id,
         start_frame=start_frame,
         end_frame=end_frame,
+        annotation_id=annotation_id,
+        annotator_id=annotator_id,
+        confidence=confidence,
+        attributes=attributes or {},
     )
 
 
@@ -44,12 +57,16 @@ def annotation(start_frame: int, end_frame: int, behavior_id: str = "feeding") -
         ((annotation(10, 13), annotation(15, 19)), "middle"),
     ],
 )
-def test_require_full_coverage_rejects_partial_interval(annotations, missing_region):
+def test_require_full_coverage_keeps_partial_interval_unlabeled(annotations, missing_region):
     aligner = AnnotationGraphAligner(require_full_coverage=True)
     annotation_set = AnnotationSet(video_id="video_001", annotations=annotations)
 
-    with pytest.raises(ValueError, match="do not fully cover"):
-        aligner.align([make_sample()], annotation_set)
+    result = aligner.align([make_sample()], annotation_set)
+
+    assert result.num_labeled == 0
+    assert result.num_unlabeled == 1
+    assert result.unlabeled_samples[0].metadata["alignment_status"] == "unlabeled"
+    assert result.unlabeled_samples[0].metadata["alignment_reason"] == "partial_annotation_coverage"
 
 
 def test_require_full_coverage_accepts_union_of_adjacent_intervals():
@@ -129,3 +146,49 @@ def test_different_behaviors_within_sample_are_rejected_as_conflict():
     assert result.num_unlabeled == 0
     assert result.num_conflicts == 1
     assert result.conflicts[0].behavior_ids == ("drinking", "feeding")
+
+
+
+def test_partial_sample_does_not_abort_other_fully_covered_samples():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    complete = make_sample()
+    complete.sample_id = "complete"
+    partial = make_sample()
+    partial.sample_id = "partial"
+    partial.metadata["start_frame"] = 20
+    partial.metadata["end_frame"] = 29
+    annotation_set = AnnotationSet(
+        video_id="video_001",
+        annotations=(
+            annotation(10, 19, annotation_id="complete-1"),
+            annotation(20, 25, annotation_id="partial-1"),
+        ),
+    )
+
+    result = aligner.align([complete, partial], annotation_set)
+
+    assert [sample.sample_id for sample in result.labeled_samples] == ["complete"]
+    assert [sample.sample_id for sample in result.unlabeled_samples] == ["partial"]
+    assert result.unlabeled_samples[0].metadata["alignment_reason"] == "partial_annotation_coverage"
+
+
+def test_joint_coverage_preserves_all_annotation_provenance():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    annotation_set = AnnotationSet(
+        video_id="video_001",
+        annotations=(
+            annotation(10, 14, annotation_id="a1", annotator_id="annotator-a", confidence=0.8, attributes={"source": "left"}),
+            annotation(15, 19, annotation_id="a2", annotator_id="annotator-b", confidence=0.9, attributes={"source": "right"}),
+        ),
+    )
+
+    result = aligner.align([make_sample()], annotation_set)
+    sample = result.labeled_samples[0]
+
+    assert sample.metadata["annotation_ids"] == ["a1", "a2"]
+    assert [item["annotator_id"] for item in sample.metadata["annotation_provenance"]] == [
+        "annotator-a", "annotator-b"
+    ]
+    assert [item["confidence"] for item in sample.metadata["annotation_provenance"]] == [0.8, 0.9]
+    assert sample.metadata["annotation_id"] is None
+    assert sample.metadata["annotation_confidence"] is None
