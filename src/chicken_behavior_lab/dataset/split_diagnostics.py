@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from numbers import Integral
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -216,9 +217,9 @@ def inspect_split_quality(
                 video_id is None
                 or track_id is None
                 or isinstance(start_frame, bool)
-                or not isinstance(start_frame, int)
+                or not isinstance(start_frame, Integral)
                 or isinstance(end_frame, bool)
-                or not isinstance(end_frame, int)
+                or not isinstance(end_frame, Integral)
                 or start_frame < 0
                 or end_frame < start_frame
             ):
@@ -226,8 +227,8 @@ def inspect_split_quality(
             key = (
                 normalize_video_id(video_id),
                 normalize_track_id(track_id),
-                start_frame,
-                end_frame,
+                int(start_frame),
+                int(end_frame),
             )
             source_interval_counts[key] += 1
 
