@@ -149,3 +149,61 @@ def test_temporal_experiment_requires_prepared_data(tmp_path: Path) -> None:
         assert "model" in str(exc).lower()
     else:
         raise AssertionError("Expected RuntimeError before model construction.")
+
+
+
+def test_temporal_experiment_excludes_partial_annotation_without_aborting(tmp_path: Path) -> None:
+    graph_samples, annotation_sets, expected_videos = _make_data()
+    partial_sample = _make_graph_sample("video_010", "feeding")
+    graph_samples.append(partial_sample)
+    annotation_sets = tuple(annotation_sets) + (
+        AnnotationSet(
+            video_id="video_010",
+            annotations=(
+                BehaviorAnnotation(
+                    annotation_id="partial_annotation_010",
+                    track_id=1,
+                    start_frame=0,
+                    end_frame=7,
+                    behavior_id="feeding",
+                ),
+            ),
+        ),
+    )
+
+    config = TemporalExperimentConfig(
+        train_ratio=0.67,
+        validation_ratio=0.22,
+        test_ratio=0.11,
+        group_key="video_id",
+        split_seed=42,
+        batch_size=2,
+        num_workers=0,
+        epochs=1,
+        learning_rate=1e-3,
+        weight_decay=0.0,
+        device="cpu",
+        checkpoint_dir=str(tmp_path / "checkpoints"),
+    )
+    experiment = TemporalExperiment(model_config=None, config=config)
+
+    data = experiment.prepare_data(graph_samples, annotation_sets)
+
+    assert len(data.train_samples) + len(data.validation_samples) + len(data.test_samples) == 9
+    assert data.alignment_result.num_labeled == 9
+    assert data.alignment_result.num_unlabeled == 1
+    unlabeled = data.alignment_result.unlabeled_samples[0]
+    assert unlabeled.sample_id == partial_sample.sample_id
+    assert unlabeled.metadata["alignment_reason"] == "partial_annotation_coverage"
+    assert "video_010" not in (
+        set(data.split_result.train_groups)
+        | set(data.split_result.validation_groups)
+        | set(data.split_result.test_groups)
+    )
+    prepared_ids = {
+        sample.sample_id
+        for split in (data.train_samples, data.validation_samples, data.test_samples)
+        for sample in split
+    }
+    assert partial_sample.sample_id not in prepared_ids
+    assert set(data.label_mapping) == {"feeding", "walking", "resting"}
