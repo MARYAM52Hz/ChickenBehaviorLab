@@ -25,6 +25,7 @@ class SplitDiagnosticsReport:
     video_overlaps: dict[str, list[str]]
     duplicate_sample_ids: list[str]
     duplicate_source_intervals: list[str]
+    overlapping_source_intervals: list[str]
     train_classes: list[str]
     validation_only_classes: list[str]
     test_only_classes: list[str]
@@ -84,6 +85,7 @@ class SplitDiagnosticsReport:
             },
             "duplicate_sample_ids": list(self.duplicate_sample_ids),
             "duplicate_source_intervals": list(self.duplicate_source_intervals),
+            "overlapping_source_intervals": list(self.overlapping_source_intervals),
             "train_classes": list(self.train_classes),
             "validation_only_classes": list(self.validation_only_classes),
             "test_only_classes": list(self.test_only_classes),
@@ -239,6 +241,59 @@ def inspect_split_quality(
         if count > 1
     )
 
+    # Report partial temporal overlap between distinct samples from the same
+    # source track. This is diagnostic only: overlapping annotations can be
+    # legitimate, so they are not automatically treated as split leakage.
+    intervals_by_source: dict[tuple[str, str], list[tuple[int, int, str, str]]] = {}
+    for split_name, samples in splits.items():
+        for sample in samples:
+            metadata = sample.metadata or {}
+            video_id = metadata.get("video_id")
+            track_id = metadata.get("track_id")
+            start_frame = metadata.get("start_frame")
+            end_frame = metadata.get("end_frame")
+            if (
+                video_id is None
+                or track_id is None
+                or isinstance(start_frame, bool)
+                or not isinstance(start_frame, Integral)
+                or isinstance(end_frame, bool)
+                or not isinstance(end_frame, Integral)
+                or start_frame < 0
+                or end_frame < start_frame
+            ):
+                continue
+            source_key = (
+                normalize_video_id(video_id),
+                normalize_track_id(track_id),
+            )
+            intervals_by_source.setdefault(source_key, []).append(
+                (int(start_frame), int(end_frame), split_name, sample.sample_id)
+            )
+
+    overlapping_source_intervals: list[str] = []
+    for (video_id, track_id), intervals in sorted(intervals_by_source.items()):
+        ordered = sorted(intervals, key=lambda item: (item[0], item[1], item[2], item[3]))
+        active: list[tuple[int, int, str, str]] = []
+        for current in ordered:
+            start_frame, end_frame, split_name, sample_id = current
+            active = [item for item in active if item[1] >= start_frame]
+            for other in active:
+                other_start, other_end, other_split, other_id = other
+                if other_start == start_frame and other_end == end_frame:
+                    continue
+                overlap_start = max(start_frame, other_start)
+                overlap_end = min(end_frame, other_end)
+                overlapping_source_intervals.append(
+                    f"{video_id}::{track_id}::{other_split}:{other_id}"
+                    f"[{other_start}-{other_end}] <-> "
+                    f"{split_name}:{sample_id}[{start_frame}-{end_frame}] "
+                    f"overlap={overlap_start}-{overlap_end}"
+                )
+            active.append(current)
+
+    overlapping_source_intervals.sort()
+
     sample_counts = {
         split_name: len(samples)
         for split_name, samples in splits.items()
@@ -291,6 +346,7 @@ def inspect_split_quality(
         video_overlaps=video_overlaps,
         duplicate_sample_ids=duplicate_sample_ids,
         duplicate_source_intervals=duplicate_source_intervals,
+        overlapping_source_intervals=overlapping_source_intervals,
         train_classes=sorted(train_classes),
         validation_only_classes=sorted(validation_classes - train_classes),
         test_only_classes=sorted(test_classes - train_classes),
