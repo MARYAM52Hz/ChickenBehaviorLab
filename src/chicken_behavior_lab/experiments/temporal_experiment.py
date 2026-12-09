@@ -676,7 +676,10 @@ class TemporalExperiment:
         _sample_ids(graph_samples)
 
         # 1. Align graph samples with behavior annotations.
-        aligner = AnnotationGraphAligner(strict_conflicts=True)
+        aligner = AnnotationGraphAligner(
+            strict_conflicts=True,
+            require_full_coverage=True,
+        )
         alignment_result = aligner.align(graph_samples, annotation_set)
 
         labeled_samples = list(alignment_result.labeled_samples)
