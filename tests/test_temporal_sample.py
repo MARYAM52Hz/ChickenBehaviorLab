@@ -111,3 +111,58 @@ def test_temporal_sample_rejects_video_mismatch() -> None:
 
     with pytest.raises(ValueError):
         sample.validate()
+
+
+def test_temporal_sample_rejects_outer_video_id_mismatch() -> None:
+    sample = TemporalGraphSample(
+        graphs=[make_graph_sample(0, video_id="video_001")],
+        label=0,
+        behavior_id="feeding",
+        sample_id="outer-video-mismatch",
+        metadata={"video_id": "video_002"},
+    )
+
+    with pytest.raises(ValueError, match="metadata.video_id"):
+        sample.validate()
+
+
+def test_temporal_sample_rejects_outer_track_id_mismatch() -> None:
+    sample = TemporalGraphSample(
+        graphs=[make_graph_sample(0, track_id=1)],
+        label=0,
+        behavior_id="feeding",
+        sample_id="outer-track-mismatch",
+        metadata={"track_id": "track_2"},
+    )
+
+    with pytest.raises(ValueError, match="metadata.track_id"):
+        sample.validate()
+
+
+def test_temporal_sample_rejects_missing_identity_disagreement() -> None:
+    first = make_graph_sample(0, video_id="video_001")
+    second = make_graph_sample(1, video_id="video_002")
+    sample = TemporalGraphSample(
+        graphs=[first, second],
+        label=0,
+        behavior_id="feeding",
+        sample_id="graph-video-mismatch",
+    )
+
+    with pytest.raises(ValueError, match="same video_id"):
+        sample.validate()
+
+
+def test_temporal_sample_accepts_canonical_equivalent_video_ids() -> None:
+    first = make_graph_sample(0, video_id=" video_001 ")
+    second = make_graph_sample(1, video_id="video_001")
+    sample = TemporalGraphSample(
+        graphs=[first, second],
+        label=0,
+        behavior_id="feeding",
+        sample_id="canonical-video",
+        metadata={"video_id": "video_001"},
+    )
+
+    sample.validate()
+    assert sample.video_id == "video_001"
