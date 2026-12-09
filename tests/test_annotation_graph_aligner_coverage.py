@@ -192,3 +192,47 @@ def test_joint_coverage_preserves_all_annotation_provenance():
     assert [item["confidence"] for item in sample.metadata["annotation_provenance"]] == [0.8, 0.9]
     assert sample.metadata["annotation_id"] is None
     assert sample.metadata["annotation_confidence"] is None
+
+
+
+def test_multiple_videos_keep_identical_track_ids_isolated():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    first = make_sample()
+    first.sample_id = "video-001-sample"
+    second = make_sample()
+    second.sample_id = "video-002-sample"
+    second.metadata["video_id"] = "video_002"
+
+    annotation_sets = (
+        AnnotationSet(
+            video_id="video_001",
+            annotations=(annotation(10, 19, "feeding", annotation_id="v1-a1"),),
+        ),
+        AnnotationSet(
+            video_id="video_002",
+            annotations=(annotation(10, 19, "walking", annotation_id="v2-a1"),),
+        ),
+    )
+
+    result = aligner.align([first, second], annotation_sets)
+
+    assert result.num_labeled == 2
+    labels_by_video = {
+        sample.metadata["video_id"]: sample.behavior_id
+        for sample in result.labeled_samples
+    }
+    assert labels_by_video == {
+        "video_001": "feeding",
+        "video_002": "walking",
+    }
+
+
+def test_duplicate_annotation_sets_for_same_video_are_rejected():
+    aligner = AnnotationGraphAligner(require_full_coverage=True)
+    annotation_sets = (
+        AnnotationSet(video_id="video_001", annotations=(annotation(10, 19),)),
+        AnnotationSet(video_id="video_001", annotations=(annotation(10, 19, "walking"),)),
+    )
+
+    with pytest.raises(ValueError, match="one AnnotationSet per video_id"):
+        aligner.align([make_sample()], annotation_sets)
