@@ -146,8 +146,10 @@ class GraphJsonLoader:
 
         for field_name in ("sample_id", "behavior_id"):
             value = data[field_name]
-            if not isinstance(value, str) or not value.strip():
-                raise TypeError(f"Graph sample {field_name} must be a non-empty string.")
+            if not isinstance(value, str):
+                raise TypeError(f"Graph sample {field_name} must be a string.")
+            if not value.strip():
+                raise ValueError(f"Graph sample {field_name} cannot be empty.")
 
         graph_data = data["graph"]
 
