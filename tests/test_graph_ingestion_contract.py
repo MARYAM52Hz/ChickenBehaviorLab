@@ -536,3 +536,14 @@ def test_graph_json_loader_rejects_coercible_edge_feature_values(tmp_path, inval
 
     with pytest.raises(TypeError, match="edge_features.*JSON numbers"):
         GraphJsonLoader().load(path)
+
+
+def test_graph_json_loader_rejects_boolean_mixed_with_integer_edge_indices(tmp_path):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["edge_index"][0][0] = True
+    path = tmp_path / "boolean-edge-index.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="edge_index.*booleans"):
+        GraphJsonLoader().load(path)
