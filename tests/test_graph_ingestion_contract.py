@@ -547,3 +547,23 @@ def test_graph_json_loader_rejects_boolean_mixed_with_integer_edge_indices(tmp_p
 
     with pytest.raises(ValueError, match="edge_index.*booleans"):
         GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "field,value,error",
+    [
+        ("node_feature_names", ["x"], "node_feature_names length"),
+        ("keypoint_order", ["beak"], "keypoint_order length"),
+    ],
+)
+def test_graph_json_loader_rejects_misaligned_feature_and_keypoint_names(
+    tmp_path, field, value, error
+):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "misaligned-names.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        GraphJsonLoader().load(path)
