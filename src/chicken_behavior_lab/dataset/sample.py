@@ -7,6 +7,7 @@ import numpy as np
 
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
 from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 
 
 @dataclass(slots=True)
@@ -64,6 +65,27 @@ class GraphSample:
             self._validate_metadata()
 
     def _validate_metadata(self) -> None:
+        if "node_feature_names" in self.metadata:
+            names = self.metadata["node_feature_names"]
+            if not isinstance(names, (list, tuple)) or any(
+                not isinstance(name, str) or not name.strip() for name in names
+            ):
+                raise TypeError(
+                    "metadata.node_feature_names must be a sequence of non-empty strings."
+                )
+            if len(set(names)) != len(names):
+                raise ValueError("metadata.node_feature_names must be unique.")
+            if len(names) != self.graph.node_features.shape[-1]:
+                raise ValueError(
+                    "metadata.node_feature_names length must match node feature dimension."
+                )
+
+        if "keypoint_order" in self.metadata:
+            validate_keypoint_order(
+                self.metadata["keypoint_order"],
+                num_nodes=self.graph.node_features.shape[-2],
+            )
+
         if "video_id" in self.metadata:
             try:
                 normalize_video_id(self.metadata["video_id"])
