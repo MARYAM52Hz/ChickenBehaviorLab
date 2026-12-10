@@ -45,11 +45,15 @@ class GraphSample:
         if self.label < 0:
             raise ValueError("label cannot be negative.")
 
-        if not isinstance(self.behavior_id, str) or not self.behavior_id.strip():
-            raise TypeError("behavior_id must be a non-empty string.")
+        if not isinstance(self.behavior_id, str):
+            raise TypeError("behavior_id must be a string.")
+        if not self.behavior_id.strip():
+            raise ValueError("behavior_id cannot be empty.")
 
-        if not isinstance(self.sample_id, str) or not self.sample_id.strip():
-            raise TypeError("sample_id must be a non-empty string.")
+        if not isinstance(self.sample_id, str):
+            raise TypeError("sample_id must be a string.")
+        if not self.sample_id.strip():
+            raise ValueError("sample_id cannot be empty.")
 
         if self.metadata is not None:
             if not isinstance(self.metadata, dict):
