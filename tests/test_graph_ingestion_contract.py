@@ -144,6 +144,22 @@ def test_graph_json_loader_validates_declared_combined_edge_contract(tmp_path):
     assert samples[0].graph.edge_feature_dimension == 9
 
 
+@pytest.mark.parametrize(
+    "invalid_label",
+    [True, 1.5, "1", None],
+    ids=["boolean", "fractional", "numeric-string", "null"],
+)
+def test_graph_json_loader_rejects_non_integer_labels(tmp_path, invalid_label):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["label"] = invalid_label
+    path = tmp_path / "invalid-label.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="label.*JSON integer"):
+        GraphJsonLoader().load(path)
+
+
 def test_graph_json_loader_preserves_declared_keypoint_order(tmp_path):
     nodes, edges, attrs = _arrays()
     payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
