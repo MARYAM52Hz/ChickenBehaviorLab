@@ -144,6 +144,11 @@ class GraphJsonLoader:
                 f"{sorted(missing)}"
             )
 
+        for field_name in ("sample_id", "behavior_id"):
+            value = data[field_name]
+            if not isinstance(value, str) or not value.strip():
+                raise TypeError(f"Graph sample {field_name} must be a non-empty string.")
+
         graph_data = data["graph"]
 
         if not isinstance(
@@ -172,7 +177,7 @@ class GraphJsonLoader:
             )
 
         node_features = validate_node_feature_array(
-            np.asarray(graph_data["node_features"], dtype=np.float32)
+            self._json_numeric_array(graph_data["node_features"], "node_features")
         )
 
         edge_index = validate_edge_index_input(graph_data["edge_index"])
@@ -182,10 +187,9 @@ class GraphJsonLoader:
         if graph_data.get(
             "edge_features"
         ) is not None:
-            edge_features = np.asarray(
-                graph_data["edge_features"],
-                dtype=np.float32,
-            )
+            edge_features = self._json_numeric_array(
+                graph_data["edge_features"], "edge_features"
+            ).astype(np.float32, copy=False)
             # JSON arrays with E=0 cannot encode the trailing feature
             # dimension; recover it from the declared channel names.
             if (
@@ -204,7 +208,15 @@ class GraphJsonLoader:
                 num_edges=edge_index.shape[1],
             )
 
-        edge_feature_names = graph_data.get("edge_feature_names")
+        edge_feature_names = self._optional_string_sequence(
+            graph_data.get("edge_feature_names"), "edge_feature_names"
+        )
+        node_feature_names = self._optional_string_sequence(
+            graph_data.get("node_feature_names"), "node_feature_names"
+        )
+        keypoint_order = self._optional_string_sequence(
+            graph_data.get("keypoint_order"), "keypoint_order"
+        )
         frame_mask = (
             validate_binary_mask(
                 graph_data["frame_mask"],
@@ -228,7 +240,7 @@ class GraphJsonLoader:
             edge_index=edge_index,
             edge_features=edge_features,
             edge_feature_names=edge_feature_names,
-            node_feature_names=graph_data.get("node_feature_names"),
+            node_feature_names=node_feature_names,
             frame_mask=frame_mask,
             node_mask=node_mask,
         )
@@ -240,15 +252,14 @@ class GraphJsonLoader:
             edge_features=edge_features,
         )
 
-        metadata = dict(data["metadata"]) if data.get("metadata") is not None else {}
-        if graph_data.get("node_feature_names") is not None:
-            metadata["node_feature_names"] = tuple(
-                str(name) for name in graph_data["node_feature_names"]
-            )
-        if graph_data.get("keypoint_order") is not None:
-            metadata["keypoint_order"] = tuple(
-                str(name) for name in graph_data["keypoint_order"]
-            )
+        raw_metadata = data.get("metadata")
+        if raw_metadata is not None and not isinstance(raw_metadata, dict):
+            raise TypeError("Graph sample metadata must be a JSON object or null.")
+        metadata = dict(raw_metadata) if raw_metadata is not None else {}
+        if node_feature_names is not None:
+            metadata["node_feature_names"] = node_feature_names
+        if keypoint_order is not None:
+            metadata["keypoint_order"] = keypoint_order
 
         label = data["label"]
         if isinstance(label, bool) or not isinstance(label, int):
@@ -259,18 +270,43 @@ class GraphJsonLoader:
         sample = GraphSample(
             graph=graph,
             label=label,
-            behavior_id=str(
-                data["behavior_id"]
-            ),
-            sample_id=str(
-                data["sample_id"]
-            ),
+            behavior_id=data["behavior_id"],
+            sample_id=data["sample_id"],
             metadata=metadata or None,
         )
 
         sample.validate()
 
         return sample
+
+    @staticmethod
+    def _json_numeric_array(value: Any, name: str) -> np.ndarray:
+        """Reject booleans and numeric strings before NumPy can coerce them."""
+        def validate(item: Any) -> None:
+            if isinstance(item, list):
+                for child in item:
+                    validate(child)
+                return
+            if isinstance(item, bool) or not isinstance(item, (int, float)):
+                raise TypeError(f"{name} must contain only JSON numbers, not booleans or strings.")
+
+        validate(value)
+        try:
+            return np.asarray(value)
+        except (TypeError, ValueError) as exc:
+            raise TypeError(f"{name} must be a rectangular numeric JSON array.") from exc
+
+    @staticmethod
+    def _optional_string_sequence(value: Any, name: str) -> tuple[str, ...] | None:
+        if value is None:
+            return None
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            raise TypeError(f"{name} must be a JSON array of non-empty strings.")
+        if len(set(value)) != len(value):
+            raise ValueError(f"{name} values must be unique.")
+        return tuple(value)
 
     @staticmethod
     def _validate_unique_sample_ids(
