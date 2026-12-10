@@ -17,6 +17,17 @@ New NPZ feature archives and graph JSON records may declare:
 
 The optional `keypoint_order` is preserved as sample metadata by both NPZ-manifest and graph-JSON loaders. It is required when anatomy-aware motion normalization is enabled for samples loaded from these formats. The order must identify each node exactly once and use the canonical `KeypointType` values; the normalizer will not infer anatomy from the number or position of nodes.
 
+The in-memory contract is enforced as well as the file-ingestion
+contract. Direct GraphSample construction validates any declared
+keypoint_order against the graph's node count and node_feature_names
+against its feature-channel dimension. A TemporalGraphSample requires each
+frame to consistently declare the same ordered keypoints and feature channels.
+The TemporalPyGDataset carries these declarations onto each PyG Data
+object, and the temporal collator rejects batches that mix different or
+partially declared schemas. The resulting TemporalBatch retains both ordered
+schema fields, so the node and channel semantics remain inspectable after
+padding and batching.
+
 The edge-feature order is:
 
 1. `relative_dx`
