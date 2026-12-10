@@ -81,9 +81,10 @@ def test_temporal_collator_rejects_inconsistent_keypoint_order():
     first.metadata["keypoint_order"] = ("beak", "head", "neck")
     second.metadata["keypoint_order"] = ("head", "beak", "neck")
 
-    dataset = TemporalPyGDataset([first, second])
+    first_item = TemporalPyGDataset([first])[0]
+    second_item = TemporalPyGDataset([second])[0]
     with pytest.raises(ValueError, match="same keypoint_order"):
-        TemporalCollator()([dataset[0], dataset[1]])
+        TemporalCollator()([first_item, second_item])
 
 
 def test_temporal_batch_to_device():
