@@ -56,6 +56,13 @@ def make_graph_sample(
     )
 
 
+def test_graph_sample_rejects_boolean_labels() -> None:
+    sample = make_graph_sample(10, label=True)
+
+    with pytest.raises(TypeError, match="label"):
+        sample.validate()
+
+
 @pytest.mark.parametrize("frame_field", ["start_frame", "end_frame"])
 def test_graph_sample_rejects_boolean_frame_indices(frame_field: str) -> None:
     sample = make_graph_sample(10)
