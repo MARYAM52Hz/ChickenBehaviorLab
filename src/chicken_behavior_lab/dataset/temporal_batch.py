@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import torch
 from torch_geometric.data import Batch
 
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
+
 
 @dataclass
 class TemporalBatch:
@@ -26,6 +28,8 @@ class TemporalBatch:
     frame_mask: torch.Tensor
     node_mask: torch.Tensor
     edge_mask: torch.Tensor
+    keypoint_order: tuple[str, ...] | None = None
+    node_feature_names: tuple[str, ...] | None = None
 
     @property
     def batch_size(self) -> int:
@@ -47,6 +51,19 @@ class TemporalBatch:
         if self.x.ndim != 4:
             raise ValueError("x must have shape (B, T, N, F).")
         b, t, n, f = self.x.shape
+        if self.keypoint_order is not None:
+            validate_keypoint_order(self.keypoint_order, num_nodes=n)
+        if self.node_feature_names is not None:
+            if (
+                not isinstance(self.node_feature_names, tuple)
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.node_feature_names)
+            ):
+                raise TypeError("node_feature_names must be a tuple of non-empty strings.")
+            if len(set(self.node_feature_names)) != len(self.node_feature_names):
+                raise ValueError("node_feature_names must be unique.")
+            if len(self.node_feature_names) != f:
+                raise ValueError("node_feature_names length must match node feature dimension.")
         if min(b, t, n, f) < 1:
             raise ValueError("x dimensions must all be positive.")
         if self.frame_mask.shape != (b, t):
