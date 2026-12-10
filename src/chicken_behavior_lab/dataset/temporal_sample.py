@@ -111,6 +111,22 @@ class TemporalGraphSample:
                 "All graphs in a temporal sample must belong to the same track_id."
             )
 
+        schema_fields = ("keypoint_order", "node_feature_names")
+        reference_metadata = self.graphs[0].metadata or {}
+        for field in schema_fields:
+            reference_value = reference_metadata.get(field)
+            for index, graph_sample in enumerate(self.graphs[1:], start=1):
+                current_value = (graph_sample.metadata or {}).get(field)
+                if (current_value is None) != (reference_value is None):
+                    raise ValueError(
+                        f"All graphs in a temporal sample must consistently declare {field}."
+                    )
+                if current_value is not None and tuple(current_value) != tuple(reference_value):
+                    raise ValueError(
+                        f"All graphs in a temporal sample must use the same {field} and order "
+                        f"(frame {index})."
+                    )
+
         if self.metadata is None:
             return
 
