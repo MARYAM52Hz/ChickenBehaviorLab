@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from chicken_behavior_lab.dataset.sample import GraphSample
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
 from chicken_behavior_lab.features.edge_contract import (
     validate_declared_edge_contract,
@@ -190,8 +191,9 @@ class GraphJsonLoader:
         node_feature_names = self._optional_string_sequence(
             graph_data.get("node_feature_names"), "node_feature_names"
         )
-        keypoint_order = self._optional_string_sequence(
-            graph_data.get("keypoint_order"), "keypoint_order"
+        keypoint_order = validate_keypoint_order(
+            graph_data.get("keypoint_order"),
+            num_nodes=node_features.shape[1],
         )
         if (
             node_feature_names is not None
