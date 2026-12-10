@@ -182,6 +182,16 @@ class GraphJsonLoader:
 
         edge_index = validate_edge_index_input(graph_data["edge_index"])
 
+        edge_feature_names = self._optional_string_sequence(
+            graph_data.get("edge_feature_names"), "edge_feature_names"
+        )
+        node_feature_names = self._optional_string_sequence(
+            graph_data.get("node_feature_names"), "node_feature_names"
+        )
+        keypoint_order = self._optional_string_sequence(
+            graph_data.get("keypoint_order"), "keypoint_order"
+        )
+
         edge_features = None
 
         if graph_data.get(
@@ -195,12 +205,12 @@ class GraphJsonLoader:
             if (
                 edge_features.ndim == 2
                 and edge_features.shape[1] == 0
-                and graph_data.get("edge_feature_names") is not None
+                and edge_feature_names is not None
             ):
                 edge_features = edge_features.reshape(
                     node_features.shape[0],
                     0,
-                    len(graph_data["edge_feature_names"]),
+                    len(edge_feature_names),
                 )
             edge_features = validate_edge_feature_array(
                 edge_features,
@@ -208,15 +218,6 @@ class GraphJsonLoader:
                 num_edges=edge_index.shape[1],
             )
 
-        edge_feature_names = self._optional_string_sequence(
-            graph_data.get("edge_feature_names"), "edge_feature_names"
-        )
-        node_feature_names = self._optional_string_sequence(
-            graph_data.get("node_feature_names"), "node_feature_names"
-        )
-        keypoint_order = self._optional_string_sequence(
-            graph_data.get("keypoint_order"), "keypoint_order"
-        )
         frame_mask = (
             validate_binary_mask(
                 graph_data["frame_mask"],
