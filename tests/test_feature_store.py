@@ -1,5 +1,7 @@
 import numpy as np
 
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
+
 from chicken_behavior_lab.features import (
     FeatureStore,
     TemporalFeatureSequence,
@@ -96,6 +98,31 @@ def test_feature_store_save_and_load(
         loaded.frame_ids
         == sequence.frame_ids
     )
+
+
+def test_feature_store_round_trips_keypoint_and_feature_order(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = (
+        "x",
+        "y",
+        "vx",
+        "vy",
+        "ax",
+        "ay",
+        "confidence",
+    )
+
+    store.save("video_schema", "track_1", sequence)
+    loaded = store.load("video_schema", "track_1")
+
+    assert loaded.keypoint_types == sequence.keypoint_types
+    assert loaded.feature_names == sequence.feature_names
 
 
 def test_feature_store_exists(
