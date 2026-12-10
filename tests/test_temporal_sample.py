@@ -72,6 +72,52 @@ def test_graph_sample_rejects_boolean_frame_indices(frame_field: str) -> None:
         sample.validate()
 
 
+@pytest.mark.parametrize(
+    "metadata, error_type, message",
+    [
+        ({"keypoint_order": ["beak", "head", "unknown"]}, ValueError, "canonical keypoint"),
+        ({"keypoint_order": ["beak", "head"]}, ValueError, "length"),
+        ({"node_feature_names": ["x", "y"]}, ValueError, "feature dimension"),
+        ({"node_feature_names": ["x", "x", "z", "w"]}, ValueError, "unique"),
+        ({"node_feature_names": ["x", 1, "z", "w"]}, TypeError, "non-empty strings"),
+    ],
+)
+def test_graph_sample_validates_direct_feature_schema_metadata(metadata, error_type, message):
+    sample = make_graph_sample(0)
+    sample.metadata.update(metadata)
+    with pytest.raises(error_type, match=message):
+        sample.validate()
+
+
+def test_temporal_sample_rejects_keypoint_order_change_between_frames():
+    first = make_graph_sample(0)
+    second = make_graph_sample(1)
+    first.metadata["keypoint_order"] = ("beak", "head", "neck")
+    second.metadata["keypoint_order"] = ("head", "beak", "neck")
+    sample = TemporalGraphSample(
+        graphs=[first, second],
+        label=0,
+        behavior_id="feeding",
+        sample_id="keypoint-order-mismatch",
+    )
+    with pytest.raises(ValueError, match="same keypoint_order"):
+        sample.validate()
+
+
+def test_temporal_sample_rejects_feature_schema_presence_mismatch():
+    first = make_graph_sample(0)
+    second = make_graph_sample(1)
+    first.metadata["node_feature_names"] = ("x", "y", "z", "confidence")
+    sample = TemporalGraphSample(
+        graphs=[first, second],
+        label=0,
+        behavior_id="feeding",
+        sample_id="feature-schema-mismatch",
+    )
+    with pytest.raises(ValueError, match="consistently declare node_feature_names"):
+        sample.validate()
+
+
 def test_temporal_graph_sample() -> None:
     graphs = [
         make_graph_sample(0),
