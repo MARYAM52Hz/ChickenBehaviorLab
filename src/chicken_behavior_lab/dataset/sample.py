@@ -37,8 +37,10 @@ class GraphSample:
     def validate(self) -> None:
         self.graph.validate()
 
-        if not isinstance(self.label, (int, np.integer)):
-            raise TypeError("label must be an integer.")
+        if isinstance(self.label, (bool, np.bool_)) or not isinstance(
+            self.label, (int, np.integer)
+        ):
+            raise TypeError("label must be an integer, not a boolean.")
 
         if self.label < 0:
             raise ValueError("label cannot be negative.")
