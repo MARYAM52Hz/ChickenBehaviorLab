@@ -175,16 +175,20 @@ def validate_declared_edge_contract(
 
 def validate_edge_index_input(edge_index: np.ndarray) -> np.ndarray:
     """Validate raw edge indices before converting them to an integer dtype."""
-    raw = np.asarray(edge_index)
-    if raw.ndim != 2 or raw.shape[0] != 2:
+    # Inspect the original scalar values before NumPy infers a common dtype:
+    # mixed JSON booleans and integers otherwise become an integer array,
+    # silently turning true/false into 1/0.
+    values = np.asarray(edge_index, dtype=object)
+    if values.ndim != 2 or values.shape[0] != 2:
         raise ValueError("edge_index must have shape (2, E).")
-    # JSON encodes a shaped empty (2, 0) array as [[], []], which NumPy
-    # infers as float64. There are no values to coerce or misinterpret.
-    if raw.size == 0:
-        return raw.astype(np.int64, copy=False)
-    if not np.issubdtype(raw.dtype, np.integer):
-        raise ValueError("edge_index must contain integer-valued indices.")
-    return raw.astype(np.int64, copy=False)
+    if values.size == 0:
+        return np.empty(values.shape, dtype=np.int64)
+    for value in values.flat:
+        if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value, (int, np.integer)
+        ):
+            raise ValueError("edge_index must contain integer-valued indices, not booleans.")
+    return np.asarray(values, dtype=np.int64)
 
 
 def validate_binary_mask(mask: np.ndarray, *, name: str, shape: tuple[int, ...]) -> np.ndarray:
