@@ -65,7 +65,7 @@ class GraphSample:
             self._validate_metadata()
 
     def _validate_metadata(self) -> None:
-        if "node_feature_names" in self.metadata:
+        if self.metadata.get("node_feature_names") is not None:
             names = self.metadata["node_feature_names"]
             if not isinstance(names, (list, tuple)) or any(
                 not isinstance(name, str) or not name.strip() for name in names
@@ -80,7 +80,7 @@ class GraphSample:
                     "metadata.node_feature_names length must match node feature dimension."
                 )
 
-        if "keypoint_order" in self.metadata:
+        if self.metadata.get("keypoint_order") is not None:
             validate_keypoint_order(
                 self.metadata["keypoint_order"],
                 num_nodes=self.graph.node_features.shape[-2],
