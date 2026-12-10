@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
-from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
 
 
 @dataclass(slots=True)
@@ -61,10 +61,12 @@ class GraphSample:
 
     def _validate_metadata(self) -> None:
         if "video_id" in self.metadata:
-            if not self.metadata["video_id"]:
+            try:
+                normalize_video_id(self.metadata["video_id"])
+            except (TypeError, ValueError) as exc:
                 raise ValueError(
-                    "metadata.video_id cannot be empty."
-                )
+                    "metadata.video_id must be a valid string or integer identifier."
+                ) from exc
 
         if "track_id" in self.metadata:
             track_id = self.metadata["track_id"]
