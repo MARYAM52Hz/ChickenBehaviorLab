@@ -203,5 +203,6 @@ def test_graph_sample_rejects_invalid_string_identifiers(field, value) -> None:
     sample = make_graph_sample(10)
     setattr(sample, field, value)
 
-    with pytest.raises(TypeError, match=field):
+    expected_error = ValueError if isinstance(value, str) and not value.strip() else TypeError
+    with pytest.raises(expected_error, match=field):
         sample.validate()
