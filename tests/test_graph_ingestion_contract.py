@@ -567,3 +567,45 @@ def test_graph_json_loader_rejects_misaligned_feature_and_keypoint_names(
 
     with pytest.raises(ValueError, match=error):
         GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "keypoint_order,error",
+    [
+        (["beak", "head", "unknown"], "unknown canonical keypoint"),
+        (["beak", "head", "head"], "exactly once"),
+        (["beak", "head"], "length must match"),
+        (["beak", 2, "neck"], "only non-empty strings"),
+    ],
+)
+def test_graph_json_loader_rejects_invalid_keypoint_order(tmp_path, keypoint_order, error):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["keypoint_order"] = keypoint_order
+    path = tmp_path / "invalid-keypoint-order.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=error):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "keypoint_order,error",
+    [
+        (["beak", "head", "unknown"], "unknown canonical keypoint"),
+        (["beak", "head", "head"], "exactly once"),
+        (["beak", "head"], "length must match"),
+    ],
+)
+def test_dataset_factory_rejects_invalid_keypoint_order(tmp_path, keypoint_order, error):
+    nodes, edges, attrs = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+        keypoint_order=np.asarray(keypoint_order),
+    )
+
+    with pytest.raises(ValueError, match=error):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
