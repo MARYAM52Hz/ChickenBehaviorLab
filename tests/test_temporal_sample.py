@@ -182,3 +182,26 @@ def test_temporal_sample_accepts_canonical_equivalent_video_ids() -> None:
 
     sample.validate()
     assert sample.video_id == "video_001"
+
+
+@pytest.mark.parametrize("video_id", [True, "", "   ", None, object()])
+def test_graph_sample_rejects_invalid_video_identifiers(video_id) -> None:
+    sample = make_graph_sample(10)
+    sample.metadata["video_id"] = video_id
+
+    with pytest.raises(ValueError, match="metadata.video_id"):
+        sample.validate()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("sample_id", 7),
+    ("sample_id", ""),
+    ("behavior_id", False),
+    ("behavior_id", ""),
+])
+def test_graph_sample_rejects_invalid_string_identifiers(field, value) -> None:
+    sample = make_graph_sample(10)
+    setattr(sample, field, value)
+
+    with pytest.raises(TypeError, match=field):
+        sample.validate()
