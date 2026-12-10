@@ -61,6 +61,30 @@ def test_temporal_collator_pads_variable_length_samples_and_preserves_masks():
     assert batch.frame_batches[1].edge_attr.shape[0] == 4
 
 
+def test_temporal_collator_preserves_declared_feature_schema():
+    samples = [make_sample("schema_a", 2, 0), make_sample("schema_b", 3, 10)]
+    for sample in samples:
+        sample.metadata["keypoint_order"] = ("beak", "head", "neck")
+        sample.metadata["node_feature_names"] = ("x", "y")
+
+    dataset = TemporalPyGDataset(samples)
+    batch = TemporalCollator()([dataset[0], dataset[1]])
+
+    assert batch.keypoint_order == ("beak", "head", "neck")
+    assert batch.node_feature_names == ("x", "y")
+
+
+def test_temporal_collator_rejects_inconsistent_keypoint_order():
+    first = make_sample("schema_a", 2, 0)
+    second = make_sample("schema_b", 2, 10)
+    first.metadata["keypoint_order"] = ("beak", "head", "neck")
+    second.metadata["keypoint_order"] = ("head", "beak", "neck")
+
+    dataset = TemporalPyGDataset([first, second])
+    with __import__("pytest").raises(ValueError, match="same keypoint_order"):
+        TemporalCollator()([dataset[0], dataset[1]])
+
+
 def test_temporal_batch_to_device():
     dataset = TemporalPyGDataset([make_sample("single", 2, 0)])
     batch = TemporalCollator()([dataset[0]]).to(torch.device("cpu"))
