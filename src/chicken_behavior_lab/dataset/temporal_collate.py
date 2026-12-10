@@ -23,6 +23,8 @@ class TemporalCollator:
         edge_index = first.edge_index
         e = edge_index.shape[1]
         has_edge_attr = getattr(first, "edge_attr", None) is not None
+        keypoint_order = getattr(first, "keypoint_order", None)
+        node_feature_names = getattr(first, "node_feature_names", None)
         edge_dim = first.edge_attr.shape[-1] if has_edge_attr else 0
 
         max_t = max(int(data.x.shape[0]) for data in data_list)
@@ -37,6 +39,12 @@ class TemporalCollator:
         )
 
         for index, data in enumerate(data_list):
+            current_keypoint_order = getattr(data, "keypoint_order", None)
+            current_node_feature_names = getattr(data, "node_feature_names", None)
+            if current_keypoint_order != keypoint_order:
+                raise ValueError("All samples in a batch must use the same keypoint_order.")
+            if current_node_feature_names != node_feature_names:
+                raise ValueError("All samples in a batch must use the same node_feature_names.")
             if data.x.ndim != 3 or data.x.shape[1:] != (n, f):
                 raise ValueError(f"Incompatible node feature shape at sample {index}.")
             if not torch.equal(data.edge_index, edge_index):
@@ -90,6 +98,8 @@ class TemporalCollator:
             frame_mask=frame_mask,
             node_mask=node_mask,
             edge_mask=edge_mask,
+            keypoint_order=tuple(keypoint_order) if keypoint_order is not None else None,
+            node_feature_names=tuple(node_feature_names) if node_feature_names is not None else None,
         )
         batch.validate()
         return batch
