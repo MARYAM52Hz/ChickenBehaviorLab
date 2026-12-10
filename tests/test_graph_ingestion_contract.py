@@ -450,3 +450,77 @@ def test_graph_json_loader_accepts_empty_declared_edge_set(tmp_path):
     assert len(samples) == 1
     assert samples[0].graph.edge_index.shape == (2, 0)
     assert samples[0].graph.edge_features.shape == (1, 0, 9)
+
+@pytest.mark.parametrize("field,value", [
+    ("sample_id", None),
+    ("sample_id", 12),
+    ("behavior_id", False),
+    ("behavior_id", 3),
+])
+def test_graph_json_loader_rejects_non_string_sample_identifiers(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload[field] = value
+    path = tmp_path / "invalid-identifier.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match=field):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("metadata", [["pair", "value"], "not-an-object", 3])
+def test_graph_json_loader_rejects_non_object_metadata(tmp_path, metadata):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["metadata"] = metadata
+    path = tmp_path / "invalid-metadata.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="metadata.*JSON object"):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("node_features", [[[True, 0, 0, 0, 0, 0, 0.9],
+                        [1, 1, 0, 0, 0, 0, 0.8],
+                        [2, 0, 0, 0, 0, 0, 0.7]]]),
+    ("node_features", [[["0", 0, 0, 0, 0, 0, 0.9],
+                        [1, 1, 0, 0, 0, 0, 0.8],
+                        [2, 0, 0, 0, 0, 0, 0.7]]]),
+])
+def test_graph_json_loader_rejects_coercible_node_feature_values(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "coercible-node-values.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="node_features.*JSON numbers"):
+        GraphJsonLoader().load(path)
+
+
+def test_graph_json_loader_rejects_non_object_metadata_before_conversion(tmp_path):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["metadata"] = [["video_id", "video-1"]]
+    path = tmp_path / "metadata-pairs.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="metadata.*JSON object"):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("node_feature_names", ["x", 1, "vx"]),
+    ("keypoint_order", ["beak", None, "neck"]),
+    ("keypoint_order", ["beak", "beak", "neck"]),
+])
+def test_graph_json_loader_rejects_invalid_name_sequences(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "invalid-names.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=field):
+        GraphJsonLoader().load(path)
