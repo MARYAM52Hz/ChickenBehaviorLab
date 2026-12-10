@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import torch
 
 from chicken_behavior_lab.dataset.sample import GraphSample
@@ -81,7 +82,7 @@ def test_temporal_collator_rejects_inconsistent_keypoint_order():
     second.metadata["keypoint_order"] = ("head", "beak", "neck")
 
     dataset = TemporalPyGDataset([first, second])
-    with __import__("pytest").raises(ValueError, match="same keypoint_order"):
+    with pytest.raises(ValueError, match="same keypoint_order"):
         TemporalCollator()([dataset[0], dataset[1]])
 
 
