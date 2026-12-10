@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 from chicken_behavior_lab.dataset.sample import GraphSample
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
 from chicken_behavior_lab.features.edge_contract import (
@@ -148,7 +149,7 @@ class DatasetFactory:
                 else None
             )
             keypoint_order = (
-                tuple(str(name) for name in data["keypoint_order"].tolist())
+                tuple(data["keypoint_order"].tolist())
                 if "keypoint_order" in data
                 else None
             )
@@ -168,6 +169,10 @@ class DatasetFactory:
         ) = self._load_feature_file(record.feature_file)
         node_features = validate_node_feature_array(node_features)
         temporal_length, num_nodes, _ = node_features.shape
+        keypoint_order = validate_keypoint_order(
+            keypoint_order,
+            num_nodes=num_nodes,
+        )
         if edge_index.ndim != 2 or edge_index.shape[0] != 2:
             raise ValueError(f"{record.sample_id}: edge_index must have shape (2, E).")
         if edge_attr.ndim != 3 or edge_attr.shape[:2] != (temporal_length, edge_index.shape[1]):
