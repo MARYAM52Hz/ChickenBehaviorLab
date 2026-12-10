@@ -193,6 +193,20 @@ class GraphJsonLoader:
         keypoint_order = self._optional_string_sequence(
             graph_data.get("keypoint_order"), "keypoint_order"
         )
+        if (
+            node_feature_names is not None
+            and len(node_feature_names) != node_features.shape[2]
+        ):
+            raise ValueError(
+                "node_feature_names length must match node feature dimension."
+            )
+        if (
+            keypoint_order is not None
+            and len(keypoint_order) != node_features.shape[1]
+        ):
+            raise ValueError(
+                "keypoint_order length must match the number of graph nodes."
+            )
 
         edge_features = None
 
