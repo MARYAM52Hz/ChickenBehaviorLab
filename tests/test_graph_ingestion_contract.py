@@ -524,3 +524,15 @@ def test_graph_json_loader_rejects_invalid_name_sequences(tmp_path, field, value
 
     with pytest.raises((TypeError, ValueError), match=field):
         GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("invalid_value", [True, "0.25"])
+def test_graph_json_loader_rejects_coercible_edge_feature_values(tmp_path, invalid_value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["edge_features"][0][0][0] = invalid_value
+    path = tmp_path / "coercible-edge-values.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="edge_features.*JSON numbers"):
+        GraphJsonLoader().load(path)
