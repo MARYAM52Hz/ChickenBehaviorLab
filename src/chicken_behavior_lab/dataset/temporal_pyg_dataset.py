@@ -339,8 +339,12 @@ class TemporalPyGDataset:
 
         x_array = np.stack(node_frames, axis=0)
         node_mask = np.stack(node_masks, axis=0)
-        frame_mask = node_mask.any(axis=1)
-        if not frame_mask.any():
+        # Every graph in a TemporalGraphSample represents an observed
+        # temporal step. A frame with no detected keypoints is still an
+        # observed frame and must remain in the GRU sequence as a zero-pooled
+        # spatial observation; detection validity belongs to node_mask.
+        frame_mask = np.ones((len(graphs),), dtype=bool)
+        if not node_mask.any():
             raise ValueError(
                 f"Legacy temporal sample '{sample.sample_id}' contains no valid nodes."
             )
