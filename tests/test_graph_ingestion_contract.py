@@ -78,6 +78,71 @@ def test_dataset_factory_preserves_declared_keypoint_order(tmp_path):
     assert samples[0].metadata["keypoint_order"] == keypoint_order
 
 
+@pytest.mark.parametrize(
+    "invalid_nodes",
+    [
+        np.ones((1, 3, 7), dtype=bool),
+        np.full((1, 3, 7), "1.0", dtype="<U3"),
+        np.ones((1, 3, 7), dtype=np.complex64),
+    ],
+    ids=["boolean", "numeric-strings", "complex"],
+)
+def test_dataset_factory_rejects_coercible_npz_node_features(tmp_path, invalid_nodes):
+    _, edges, attrs = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=invalid_nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+    )
+
+    with pytest.raises(TypeError, match="node_features.*real numeric"):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
+@pytest.mark.parametrize(
+    "invalid_edges",
+    [
+        np.ones((1, 4, 9), dtype=bool),
+        np.full((1, 4, 9), "1.0", dtype="<U3"),
+        np.ones((1, 4, 9), dtype=np.complex64),
+    ],
+    ids=["boolean", "numeric-strings", "complex"],
+)
+def test_dataset_factory_rejects_coercible_npz_edge_features(tmp_path, invalid_edges):
+    nodes, edges, _ = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=invalid_edges,
+    )
+
+    with pytest.raises(TypeError, match="edge_features.*real numeric"):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
+@pytest.mark.parametrize(
+    "field,invalid_names",
+    [
+        ("node_feature_names", np.asarray(["x", 1, "vx"], dtype=object)),
+        ("edge_feature_names", np.asarray([1, 2, 3], dtype=np.int64)),
+    ],
+)
+def test_dataset_factory_rejects_non_string_npz_feature_names(tmp_path, field, invalid_names):
+    nodes, edges, attrs = _arrays()
+    payload = {
+        "node_features": nodes,
+        "edge_index": edges,
+        "edge_attr": attrs,
+    }
+    payload[field] = invalid_names
+    np.savez(tmp_path / "sample.npz", **payload)
+
+    with pytest.raises(TypeError, match=field):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
 def test_dataset_factory_rejects_declared_edge_feature_dimension_mismatch(tmp_path):
     nodes, edges, _ = _arrays()
     np.savez(
