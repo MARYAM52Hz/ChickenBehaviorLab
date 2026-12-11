@@ -159,6 +159,7 @@ def test_dataset_factory_preserves_node_feature_names(tmp_path):
     sample = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()[0]
 
     assert sample.metadata["node_feature_names"] == node_names
+    assert sample.graph.feature_names == node_names
 
 
 def test_dataset_factory_rejects_declared_edge_feature_dimension_mismatch(tmp_path):
