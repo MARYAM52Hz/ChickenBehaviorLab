@@ -308,3 +308,18 @@ def test_experiment_prepare_data_applies_train_only_normalization():
         expected_edges[~edge_valid] = 0.0
         np.testing.assert_allclose(sample.graph.edge_features, expected_edges)
 
+def test_invalid_staged_graph_does_not_partially_mutate_training_samples():
+    train = make_sample("train_video", 1.0)
+    invalid_validation = make_sample("invalid_validation_video", 101.0)
+    invalid_validation.graph.frame_ids = ("only_one_frame",)
+    original_features = train.graph.node_features.copy()
+    original_edges = train.graph.edge_features.copy()
+    original_metadata = dict(train.metadata)
+
+    with pytest.raises(ValueError, match="frame_ids length"):
+        _apply_motion_normalization([train], [invalid_validation], [])
+
+    np.testing.assert_array_equal(train.graph.node_features, original_features)
+    np.testing.assert_array_equal(train.graph.edge_features, original_edges)
+    assert train.metadata == original_metadata
+
