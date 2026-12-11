@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 from chicken_behavior_lab.dataset.sample import GraphSample
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
 from chicken_behavior_lab.features.edge_contract import (
@@ -132,23 +133,28 @@ class DatasetFactory:
             missing = sorted(required - set(data.files))
             if missing:
                 raise ValueError(f"Feature file {feature_file} is missing fields: {missing}.")
-            node_features = np.asarray(data["node_features"], dtype=np.float32)
+            node_features = data["node_features"]
             edge_index = validate_edge_index_input(data["edge_index"])
-            edge_attr = np.asarray(data["edge_attr"], dtype=np.float32)
+            edge_attr = data["edge_attr"]
             frame_mask = np.asarray(data["frame_mask"]) if "frame_mask" in data else None
             node_mask = np.asarray(data["node_mask"]) if "node_mask" in data else None
-            edge_feature_names = (
-                tuple(str(name) for name in data["edge_feature_names"].tolist())
-                if "edge_feature_names" in data
-                else None
-            )
-            node_feature_names = (
-                tuple(str(name) for name in data["node_feature_names"].tolist())
-                if "node_feature_names" in data
-                else None
-            )
+            def read_name_sequence(field: str) -> tuple[str, ...] | None:
+                if field not in data:
+                    return None
+                values = data[field].tolist()
+                if not isinstance(values, list) or any(
+                    not isinstance(name, str) or not name.strip()
+                    for name in values
+                ):
+                    raise TypeError(f"{field} must contain only non-empty strings.")
+                if len(set(values)) != len(values):
+                    raise ValueError(f"{field} values must be unique.")
+                return tuple(values)
+
+            edge_feature_names = read_name_sequence("edge_feature_names")
+            node_feature_names = read_name_sequence("node_feature_names")
             keypoint_order = (
-                tuple(str(name) for name in data["keypoint_order"].tolist())
+                tuple(data["keypoint_order"].tolist())
                 if "keypoint_order" in data
                 else None
             )
@@ -168,6 +174,10 @@ class DatasetFactory:
         ) = self._load_feature_file(record.feature_file)
         node_features = validate_node_feature_array(node_features)
         temporal_length, num_nodes, _ = node_features.shape
+        keypoint_order = validate_keypoint_order(
+            keypoint_order,
+            num_nodes=num_nodes,
+        )
         if edge_index.ndim != 2 or edge_index.shape[0] != 2:
             raise ValueError(f"{record.sample_id}: edge_index must have shape (2, E).")
         if edge_attr.ndim != 3 or edge_attr.shape[:2] != (temporal_length, edge_index.shape[1]):
@@ -205,6 +215,8 @@ class DatasetFactory:
             frame_mask=frame_mask,
             node_mask=node_mask,
             edge_features=edge_attr,
+            keypoint_types=keypoint_order,
+            feature_names=node_feature_names,
         )
         graph.validate()
         sample = GraphSample(

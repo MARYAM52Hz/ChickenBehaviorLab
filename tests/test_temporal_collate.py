@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import torch
 
 from chicken_behavior_lab.dataset.sample import GraphSample
@@ -59,6 +60,31 @@ def test_temporal_collator_pads_variable_length_samples_and_preserves_masks():
     # At t=1, the two edges incident to the invalid third node are omitted
     # from that sample's message-passing graph.
     assert batch.frame_batches[1].edge_attr.shape[0] == 4
+
+
+def test_temporal_collator_preserves_declared_feature_schema():
+    samples = [make_sample("schema_a", 2, 0), make_sample("schema_b", 3, 10)]
+    for sample in samples:
+        sample.metadata["keypoint_order"] = ("beak", "head", "neck")
+        sample.metadata["node_feature_names"] = ("x", "y")
+
+    dataset = TemporalPyGDataset(samples)
+    batch = TemporalCollator()([dataset[0], dataset[1]])
+
+    assert batch.keypoint_order == ("beak", "head", "neck")
+    assert batch.node_feature_names == ("x", "y")
+
+
+def test_temporal_collator_rejects_inconsistent_keypoint_order():
+    first = make_sample("schema_a", 2, 0)
+    second = make_sample("schema_b", 2, 10)
+    first.metadata["keypoint_order"] = ("beak", "head", "neck")
+    second.metadata["keypoint_order"] = ("head", "beak", "neck")
+
+    first_item = TemporalPyGDataset([first])[0]
+    second_item = TemporalPyGDataset([second])[0]
+    with pytest.raises(ValueError, match="same keypoint_order"):
+        TemporalCollator()([first_item, second_item])
 
 
 def test_temporal_batch_to_device():

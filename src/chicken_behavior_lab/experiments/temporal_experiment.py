@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import time
 import traceback
@@ -22,6 +23,7 @@ from chicken_behavior_lab.alignment.annotation_graph_aligner import (
 )
 from chicken_behavior_lab.annotations.schema import AnnotationSet
 from chicken_behavior_lab.core.enums.keypoints import KeypointType
+from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
 from chicken_behavior_lab.dataset.preflight import validate_class_coverage
 from chicken_behavior_lab.dataset.split_diagnostics import (
     inspect_split_quality,
@@ -374,27 +376,30 @@ def _group_ids(samples: Sequence[Any], group_key: str) -> list[str]:
         metadata = getattr(sample, "metadata", None) or {}
 
         if group_key == "video_id":
-            group_id = metadata.get("video_id")
+            raw_video_id = metadata.get("video_id")
+            try:
+                group_id = normalize_video_id(raw_video_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Sample {getattr(sample, 'sample_id', '<unknown>')!r} "
+                    "has no valid 'video_id' in metadata."
+                ) from exc
         elif group_key == "track_id":
-            track_id = metadata.get("track_id")
-            video_id = metadata.get("video_id")
-
-            if track_id is None:
-                group_id = None
-            elif video_id is not None:
-                group_id = f"{video_id}::track::{track_id}"
-            else:
-                group_id = f"track::{track_id}"
+            raw_track_id = metadata.get("track_id")
+            raw_video_id = metadata.get("video_id")
+            try:
+                canonical_video_id = normalize_video_id(raw_video_id)
+                canonical_track_id = normalize_track_id(raw_track_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Sample {getattr(sample, 'sample_id', '<unknown>')!r} "
+                    "has no valid video_id/track_id pair in metadata."
+                ) from exc
+            group_id = f"{canonical_video_id}::track::{canonical_track_id}"
         else:
             raise ValueError(f"Unsupported group_key: {group_key!r}")
 
-        if group_id is None or not str(group_id).strip():
-            raise ValueError(
-                f"Sample {getattr(sample, 'sample_id', '<unknown>')!r} "
-                f"has no usable {group_key!r} in metadata."
-            )
-
-        groups.add(str(group_id))
+        groups.add(group_id)
 
     return sorted(groups)
 
@@ -451,6 +456,8 @@ def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
     keypoint_order = graph_order or metadata_order
 
     names = metadata.get("node_feature_names")
+    if names is None:
+        names = getattr(graph, "feature_names", None)
     feature_names = (
         tuple(str(name) for name in names)
         if names is not None
@@ -546,32 +553,30 @@ def _apply_motion_normalization(
                 (sample, transformed, edge_features, metadata)
             )
 
+    # Validate every staged candidate on shallow copies before changing any
+    # caller-owned graph/sample. A late validation error must not leave only
+    # part of the dataset normalized.
+    for sample, transformed, edge_features, metadata in staged_updates:
+        candidate = copy.copy(sample)
+        candidate.graph = copy.copy(sample.graph)
+        candidate.graph.node_features = transformed.features
+        candidate.graph.node_mask = transformed.keypoint_mask
+        candidate.graph.edge_features = edge_features
+        if hasattr(candidate.graph, "feature_names"):
+            candidate.graph.feature_names = tuple(transformed.feature_names or ())
+        candidate.metadata = metadata
+        candidate.validate()
+
     for sample, transformed, edge_features, metadata in staged_updates:
         graph = sample.graph
         graph.node_features = transformed.features
         graph.node_mask = transformed.keypoint_mask
         graph.edge_features = edge_features
+        if hasattr(graph, "feature_names"):
+            graph.feature_names = tuple(transformed.feature_names or ())
         sample.metadata = metadata
-        sample.validate()
 
-    stats = normalizer.statistics
-    if stats is None:
-        raise RuntimeError("Normalizer did not produce fitted statistics.")
-    metadata = {
-        "enabled": True,
-        "fit_scope": "train_only",
-        "method": "body_center_and_hip_distance_plus_zscore_motion",
-        "keypoint_order": [item.value for item in normalizer.keypoint_order],
-        "reference_keypoint": KeypointType.BODY_CENTER.value,
-        "scale_keypoints": [KeypointType.LEFT_HIP.value, KeypointType.RIGHT_HIP.value],
-        "epsilon": normalizer.epsilon,
-        "statistics": {
-            "velocity_mean": stats.velocity_mean.tolist(),
-            "velocity_std": stats.velocity_std.tolist(),
-            "acceleration_mean": stats.acceleration_mean.tolist(),
-            "acceleration_std": stats.acceleration_std.tolist(),
-        },
-    }
+    metadata = normalizer.to_metadata()
     return normalizer, metadata
 
 
@@ -689,7 +694,10 @@ class TemporalExperiment:
         _sample_ids(graph_samples)
 
         # 1. Align graph samples with behavior annotations.
-        aligner = AnnotationGraphAligner(strict_conflicts=True)
+        aligner = AnnotationGraphAligner(
+            strict_conflicts=True,
+            require_full_coverage=True,
+        )
         alignment_result = aligner.align(graph_samples, annotation_set)
 
         labeled_samples = list(alignment_result.labeled_samples)
@@ -743,6 +751,14 @@ class TemporalExperiment:
             if duplicates:
                 raise ValueError(
                     f"Duplicate sample IDs detected across splits: {duplicates}"
+                )
+
+        if getattr(split_diagnostics, "duplicate_source_intervals", None):
+            duplicates = split_diagnostics.duplicate_source_intervals
+            if duplicates:
+                raise ValueError(
+                    "Duplicate source intervals detected across splits: "
+                    f"{duplicates}"
                 )
 
         # Explicitly check IDs across splits as a second guard.
@@ -1088,6 +1104,9 @@ class TemporalExperiment:
             device=device,
             label_mapping=prepared.label_mapping,
             checkpoint_dir=str(checkpoint_dir),
+            checkpoint_metadata={
+                "motion_normalization": prepared.normalization_metadata,
+            },
         )
 
         history = trainer.fit(

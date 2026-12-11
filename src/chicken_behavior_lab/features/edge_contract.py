@@ -175,16 +175,20 @@ def validate_declared_edge_contract(
 
 def validate_edge_index_input(edge_index: np.ndarray) -> np.ndarray:
     """Validate raw edge indices before converting them to an integer dtype."""
-    raw = np.asarray(edge_index)
-    if raw.ndim != 2 or raw.shape[0] != 2:
+    # Inspect the original scalar values before NumPy infers a common dtype:
+    # mixed JSON booleans and integers otherwise become an integer array,
+    # silently turning true/false into 1/0.
+    values = np.asarray(edge_index, dtype=object)
+    if values.ndim != 2 or values.shape[0] != 2:
         raise ValueError("edge_index must have shape (2, E).")
-    # JSON encodes a shaped empty (2, 0) array as [[], []], which NumPy
-    # infers as float64. There are no values to coerce or misinterpret.
-    if raw.size == 0:
-        return raw.astype(np.int64, copy=False)
-    if not np.issubdtype(raw.dtype, np.integer):
-        raise ValueError("edge_index must contain integer-valued indices.")
-    return raw.astype(np.int64, copy=False)
+    if values.size == 0:
+        return np.empty(values.shape, dtype=np.int64)
+    for value in values.flat:
+        if isinstance(value, (bool, np.bool_)) or not isinstance(
+            value, (int, np.integer)
+        ):
+            raise ValueError("edge_index must contain integer-valued indices, not booleans.")
+    return np.asarray(values, dtype=np.int64)
 
 
 def validate_binary_mask(mask: np.ndarray, *, name: str, shape: tuple[int, ...]) -> np.ndarray:
@@ -210,7 +214,14 @@ def validate_edge_feature_array(
     num_edges: int,
 ) -> np.ndarray:
     """Validate temporal edge attributes, including legacy unnamed arrays."""
-    attributes = np.asarray(edge_features, dtype=np.float32)
+    raw_attributes = np.asarray(edge_features)
+    if (
+        not np.issubdtype(raw_attributes.dtype, np.number)
+        or np.issubdtype(raw_attributes.dtype, np.bool_)
+        or np.issubdtype(raw_attributes.dtype, np.complexfloating)
+    ):
+        raise TypeError("edge_features must use a real numeric dtype, not booleans or strings.")
+    attributes = raw_attributes.astype(np.float32, copy=False)
     if attributes.ndim != 3 or attributes.shape[:2] != (temporal_length, num_edges):
         raise ValueError(
             "edge_features must have shape (T, E, D) matching node_features and edge_index."
@@ -224,7 +235,14 @@ def validate_edge_feature_array(
 
 def validate_node_feature_array(node_features: np.ndarray) -> np.ndarray:
     """Validate temporal node features before downstream graph construction."""
-    nodes = np.asarray(node_features, dtype=np.float32)
+    raw_nodes = np.asarray(node_features)
+    if (
+        not np.issubdtype(raw_nodes.dtype, np.number)
+        or np.issubdtype(raw_nodes.dtype, np.bool_)
+        or np.issubdtype(raw_nodes.dtype, np.complexfloating)
+    ):
+        raise TypeError("node_features must use a real numeric dtype, not booleans or strings.")
+    nodes = raw_nodes.astype(np.float32, copy=False)
     if nodes.ndim != 3:
         raise ValueError("node_features must have shape (T, V, F).")
     if any(size == 0 for size in nodes.shape):

@@ -13,9 +13,20 @@ New NPZ feature archives and graph JSON records may declare:
 
 - `edge_feature_names`: the exact ordered nine-channel contract;
 - `node_feature_names`: optional names for the node-feature channels when they do not use the legacy canonical XY or seven-channel layout;
-- `keypoint_order`: the exact ordered keypoint names corresponding to the graph's node dimension.
+- `keypoint_order`: the exact ordered canonical `KeypointType` values corresponding to the graph's node dimension. When present, it must contain one unique known name per node; unknown names, duplicates, non-string values, and length mismatches are rejected by both JSON and NPZ-manifest ingestion.
 
 The optional `keypoint_order` is preserved as sample metadata by both NPZ-manifest and graph-JSON loaders. It is required when anatomy-aware motion normalization is enabled for samples loaded from these formats. The order must identify each node exactly once and use the canonical `KeypointType` values; the normalizer will not infer anatomy from the number or position of nodes.
+
+The in-memory contract is enforced as well as the file-ingestion
+contract. Direct GraphSample construction validates any declared
+keypoint_order against the graph's node count and node_feature_names
+against its feature-channel dimension. A TemporalGraphSample requires each
+frame to consistently declare the same ordered keypoints and feature channels.
+The TemporalPyGDataset carries these declarations onto each PyG Data
+object, and the temporal collator rejects batches that mix different or
+partially declared schemas. The resulting TemporalBatch retains both ordered
+schema fields, so the node and channel semantics remain inspectable after
+padding and batching.
 
 The edge-feature order is:
 
@@ -55,6 +66,32 @@ trailing edge-feature width of an empty nested list is recovered from
 `edge_feature_names`.
 
 The loader rejects a declared contract that fails any check. It does not silently reorder edges or attempt to guess how edge attributes should be remapped.
+
+## Feature sequence archives and graph archives
+
+The repository has two distinct NPZ contracts. `FeatureStore` writes temporal
+feature-sequence archives with `features`, `frame_mask`, `keypoint_mask`,
+`frame_ids`, optional `feature_names`, and optional canonical `keypoint_types`.
+These archives are not directly interchangeable with the graph-feature NPZ
+files consumed by `DatasetFactory`, which require `node_features`, `edge_index`,
+and `edge_attr`.
+
+Both graph construction paths now retain the node-channel names and anatomical
+keypoint order on their in-memory graph objects. The flattened spatio-temporal
+graph retains the same per-frame keypoint order and node-channel schema.
+`GraphSample`, temporal legacy adapters, PyG conversion, and the temporal
+collator can use these graph-native declarations when sample metadata does not
+duplicate them.
+
+NPZ graph ingestion validates the original stored dtypes before converting
+features to float32. Boolean, string, and complex node or edge arrays are
+rejected rather than silently coerced. Declared node/edge feature names must be
+one-dimensional arrays of unique non-empty strings. The `FeatureStore` writer
+and reader apply corresponding checks to feature-sequence archives.
+
+The graph JSON interface currently provides a loader, not a graph JSON writer.
+Accordingly, JSON ingestion tests establish loader validation and field
+preservation; they do not claim a JSON serialization round-trip.
 
 ## Legacy compatibility
 

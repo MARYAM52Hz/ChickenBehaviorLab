@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal, Sequence
 
 from chicken_behavior_lab.dataset.sample import GraphSample
-from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
 
 
 GroupKey = Literal["video_id", "track_id"]
@@ -425,7 +425,7 @@ class GroupAwareSplitter:
                     "usable metadata.video_id."
                 )
 
-            return str(video_id).strip()
+            return normalize_video_id(video_id)
 
         if self.group_key == "track_id":
 
@@ -450,7 +450,7 @@ class GroupAwareSplitter:
                     "usable metadata.video_id."
                 )
 
-            canonical_video_id = str(video_id).strip()
+            canonical_video_id = normalize_video_id(video_id)
             canonical_track_id = normalize_track_id(track_id)
             return f"{canonical_video_id}::track::{canonical_track_id}"
 
@@ -564,7 +564,7 @@ def build_group_id(sample, group_by: str = "video") -> str:
         video_id = metadata.get("video_id")
         if video_id is None or not str(video_id).strip():
             raise ValueError(f"Sample {getattr(sample, 'sample_id', '<unknown>')!r} has no video_id.")
-        return str(video_id)
+        return normalize_video_id(video_id)
 
     if group_by in {"track", "track_id"}:
         video_id = metadata.get("video_id")
@@ -573,7 +573,7 @@ def build_group_id(sample, group_by: str = "video") -> str:
             raise ValueError("Track-level splitting requires metadata.video_id.")
         if track_id is None:
             raise ValueError("Track-level splitting requires metadata.track_id.")
-        canonical_video_id = str(video_id).strip()
+        canonical_video_id = normalize_video_id(video_id)
         return f"{canonical_video_id}::track::{normalize_track_id(track_id)}"
 
     raise ValueError("group_by must be 'video'/'video_id' or 'track'/'track_id'.")

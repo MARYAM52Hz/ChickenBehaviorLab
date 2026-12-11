@@ -21,6 +21,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
+
 
 def _validate_edge_index_dtype(edge_index: np.ndarray) -> None:
     if not np.issubdtype(edge_index.dtype, np.integer):
@@ -96,6 +98,10 @@ class SkeletonGraph:
     edge_features: np.ndarray | None = None
 
     node_mask: np.ndarray | None = None
+
+    keypoint_types: tuple | None = None
+
+    feature_names: tuple[str, ...] | None = None
 
     @property
     def num_nodes(self) -> int:
@@ -185,6 +191,24 @@ class SkeletonGraph:
                     "must equal number of edges."
                 )
             _validate_finite_features(self.edge_features, "edge_features")
+
+        if self.keypoint_types is not None:
+            normalized_order = tuple(
+                item.value if hasattr(item, "value") else item
+                for item in self.keypoint_types
+            )
+            validate_keypoint_order(normalized_order, num_nodes=self.num_nodes)
+        if self.feature_names is not None:
+            if (
+                not isinstance(self.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.feature_names)
+            ):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.num_node_features:
+                raise ValueError("feature_names length must match node feature dimension.")
 
         # -------------------------------------------------
         # Node mask
@@ -276,6 +300,10 @@ class TemporalSkeletonGraph:
 
     edge_features: np.ndarray | None = None
 
+    keypoint_types: tuple[str, ...] | None = None
+
+    feature_names: tuple[str, ...] | None = None
+
     @property
     def temporal_length(self) -> int:
         """Return number of temporal frames."""
@@ -358,6 +386,25 @@ class TemporalSkeletonGraph:
         num_nodes = (
             self.node_features.shape[1]
         )
+        if self.keypoint_types is not None:
+            validate_keypoint_order(
+                tuple(
+                    item.value if hasattr(item, "value") else item
+                    for item in self.keypoint_types
+                ),
+                num_nodes=num_nodes,
+            )
+        if self.feature_names is not None:
+            if (
+                not isinstance(self.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.feature_names)
+            ):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.node_features.shape[2]:
+                raise ValueError("feature_names length must match node feature dimension.")
 
         # -------------------------------------------------
         # Frame mask

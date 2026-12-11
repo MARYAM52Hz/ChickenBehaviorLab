@@ -63,6 +63,8 @@ class SkeletonGraphBuilder:
             frame_mask=sequence.frame_mask.copy(),
             node_mask=sequence.keypoint_mask.copy(),
             edge_features=edge_features,
+            keypoint_types=sequence.keypoint_types,
+            feature_names=sequence.feature_names,
         )
         graph.validate()
         return graph

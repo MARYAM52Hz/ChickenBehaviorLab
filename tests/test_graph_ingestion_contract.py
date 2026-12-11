@@ -76,6 +76,90 @@ def test_dataset_factory_preserves_declared_keypoint_order(tmp_path):
     samples = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
 
     assert samples[0].metadata["keypoint_order"] == keypoint_order
+    assert samples[0].graph.keypoint_types == keypoint_order
+
+
+@pytest.mark.parametrize(
+    "invalid_nodes",
+    [
+        np.ones((1, 3, 7), dtype=bool),
+        np.full((1, 3, 7), "1.0", dtype="<U3"),
+        np.ones((1, 3, 7), dtype=np.complex64),
+    ],
+    ids=["boolean", "numeric-strings", "complex"],
+)
+def test_dataset_factory_rejects_coercible_npz_node_features(tmp_path, invalid_nodes):
+    _, edges, attrs = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=invalid_nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+    )
+
+    with pytest.raises(TypeError, match="node_features.*real numeric"):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
+@pytest.mark.parametrize(
+    "invalid_edges",
+    [
+        np.ones((1, 4, 9), dtype=bool),
+        np.full((1, 4, 9), "1.0", dtype="<U3"),
+        np.ones((1, 4, 9), dtype=np.complex64),
+    ],
+    ids=["boolean", "numeric-strings", "complex"],
+)
+def test_dataset_factory_rejects_coercible_npz_edge_features(tmp_path, invalid_edges):
+    nodes, edges, _ = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=invalid_edges,
+    )
+
+    with pytest.raises(TypeError, match="edge_features.*real numeric"):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
+@pytest.mark.parametrize(
+    "field,invalid_names",
+    [
+        ("node_feature_names", np.asarray([1, 2, 3], dtype=np.int64)),
+        ("edge_feature_names", np.asarray([1, 2, 3], dtype=np.int64)),
+    ],
+)
+def test_dataset_factory_rejects_non_string_npz_feature_names(tmp_path, field, invalid_names):
+    nodes, edges, attrs = _arrays()
+    payload = {
+        "node_features": nodes,
+        "edge_index": edges,
+        "edge_attr": attrs,
+    }
+    payload[field] = invalid_names
+    np.savez(tmp_path / "sample.npz", **payload)
+
+    with pytest.raises(TypeError, match=field):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+
+def test_dataset_factory_preserves_node_feature_names(tmp_path):
+    nodes, edges, attrs = _arrays()
+    node_names = ("x", "y", "vx", "vy", "ax", "ay", "confidence")
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+        edge_feature_names=np.asarray(EDGE_FEATURE_NAMES),
+        node_feature_names=np.asarray(node_names),
+    )
+
+    sample = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()[0]
+
+    assert sample.metadata["node_feature_names"] == node_names
+    assert sample.graph.feature_names == node_names
 
 
 def test_dataset_factory_rejects_declared_edge_feature_dimension_mismatch(tmp_path):
@@ -144,6 +228,22 @@ def test_graph_json_loader_validates_declared_combined_edge_contract(tmp_path):
     assert samples[0].graph.edge_feature_dimension == 9
 
 
+@pytest.mark.parametrize(
+    "invalid_label",
+    [True, 1.5, "1", None],
+    ids=["boolean", "fractional", "numeric-string", "null"],
+)
+def test_graph_json_loader_rejects_non_integer_labels(tmp_path, invalid_label):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["label"] = invalid_label
+    path = tmp_path / "invalid-label.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="label.*JSON integer"):
+        GraphJsonLoader().load(path)
+
+
 def test_graph_json_loader_preserves_declared_keypoint_order(tmp_path):
     nodes, edges, attrs = _arrays()
     payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
@@ -155,6 +255,24 @@ def test_graph_json_loader_preserves_declared_keypoint_order(tmp_path):
     samples = GraphJsonLoader().load(path)
 
     assert samples[0].metadata["keypoint_order"] == keypoint_order
+
+
+def test_graph_json_loader_attaches_declared_node_schema_to_graph(tmp_path):
+    nodes, edges, attrs = _arrays()
+    node_names = ("x", "y", "vx", "vy", "ax", "ay", "confidence")
+    keypoint_order = ("beak", "head", "neck")
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["node_feature_names"] = list(node_names)
+    payload["graph"]["keypoint_order"] = list(keypoint_order)
+    path = tmp_path / "schema.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    sample = GraphJsonLoader().load(path)[0]
+
+    assert sample.graph.feature_names == node_names
+    assert sample.graph.keypoint_types == keypoint_order
+    assert sample.metadata["node_feature_names"] == node_names
+    assert sample.metadata["keypoint_order"] == keypoint_order
 
 
 def test_graph_json_loader_rejects_noncanonical_declared_topology(tmp_path):
@@ -434,3 +552,162 @@ def test_graph_json_loader_accepts_empty_declared_edge_set(tmp_path):
     assert len(samples) == 1
     assert samples[0].graph.edge_index.shape == (2, 0)
     assert samples[0].graph.edge_features.shape == (1, 0, 9)
+
+@pytest.mark.parametrize("field,value", [
+    ("sample_id", None),
+    ("sample_id", 12),
+    ("behavior_id", False),
+    ("behavior_id", 3),
+])
+def test_graph_json_loader_rejects_non_string_sample_identifiers(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload[field] = value
+    path = tmp_path / "invalid-identifier.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match=field):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("metadata", [["pair", "value"], "not-an-object", 3])
+def test_graph_json_loader_rejects_non_object_metadata(tmp_path, metadata):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["metadata"] = metadata
+    path = tmp_path / "invalid-metadata.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="metadata.*JSON object"):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("node_features", [[[True, 0, 0, 0, 0, 0, 0.9],
+                        [1, 1, 0, 0, 0, 0, 0.8],
+                        [2, 0, 0, 0, 0, 0, 0.7]]]),
+    ("node_features", [[["0", 0, 0, 0, 0, 0, 0.9],
+                        [1, 1, 0, 0, 0, 0, 0.8],
+                        [2, 0, 0, 0, 0, 0, 0.7]]]),
+])
+def test_graph_json_loader_rejects_coercible_node_feature_values(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "coercible-node-values.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="node_features.*JSON numbers"):
+        GraphJsonLoader().load(path)
+
+
+def test_graph_json_loader_rejects_non_object_metadata_before_conversion(tmp_path):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["metadata"] = [["video_id", "video-1"]]
+    path = tmp_path / "metadata-pairs.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="metadata.*JSON object"):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("node_feature_names", ["x", 1, "vx"]),
+    ("keypoint_order", ["beak", None, "neck"]),
+    ("keypoint_order", ["beak", "beak", "neck"]),
+])
+def test_graph_json_loader_rejects_invalid_name_sequences(tmp_path, field, value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "invalid-names.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=field):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize("invalid_value", [True, "0.25"])
+def test_graph_json_loader_rejects_coercible_edge_feature_values(tmp_path, invalid_value):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["edge_features"][0][0][0] = invalid_value
+    path = tmp_path / "coercible-edge-values.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="edge_features.*JSON numbers"):
+        GraphJsonLoader().load(path)
+
+
+def test_graph_json_loader_rejects_boolean_mixed_with_integer_edge_indices(tmp_path):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["edge_index"][0][0] = True
+    path = tmp_path / "boolean-edge-index.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="edge_index.*booleans"):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "field,value,error",
+    [
+        ("node_feature_names", ["x"], "node_feature_names length"),
+        ("keypoint_order", ["beak"], "keypoint_order length"),
+    ],
+)
+def test_graph_json_loader_rejects_misaligned_feature_and_keypoint_names(
+    tmp_path, field, value, error
+):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"][field] = value
+    path = tmp_path / "misaligned-names.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=error):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "keypoint_order,error",
+    [
+        (["beak", "head", "unknown"], "unknown canonical keypoint"),
+        (["beak", "head", "head"], "exactly once"),
+        (["beak", "head"], "length must match"),
+        (["beak", 2, "neck"], "only non-empty strings"),
+    ],
+)
+def test_graph_json_loader_rejects_invalid_keypoint_order(tmp_path, keypoint_order, error):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["keypoint_order"] = keypoint_order
+    path = tmp_path / "invalid-keypoint-order.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=error):
+        GraphJsonLoader().load(path)
+
+
+@pytest.mark.parametrize(
+    "keypoint_order,error",
+    [
+        (["beak", "head", "unknown"], "unknown canonical keypoint"),
+        (["beak", "head", "head"], "exactly once"),
+        (["beak", "head"], "length must match"),
+    ],
+)
+def test_dataset_factory_rejects_invalid_keypoint_order(tmp_path, keypoint_order, error):
+    nodes, edges, attrs = _arrays()
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+        keypoint_order=np.asarray(keypoint_order),
+    )
+
+    with pytest.raises(ValueError, match=error):
+        DatasetFactory(_manifest(tmp_path, "sample.npz")).build()

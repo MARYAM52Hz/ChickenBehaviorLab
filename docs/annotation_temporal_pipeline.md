@@ -17,7 +17,26 @@ Each sample is a `GraphSample` whose graph is a `TemporalSkeletonGraph`:
 
 Annotation frame intervals are inclusive, so the graph must contain exactly
 `end_frame - start_frame + 1` temporal steps. The default
-`TemporalFeatureBuilder()` preserves all supplied frames. Explicit
+`TemporalFeatureBuilder()` preserves all supplied frames.
+
+The active annotation-to-temporal-experiment path requires full interval
+coverage before assigning a behavior label. Multiple adjacent or overlapping
+annotations with the same behavior may jointly cover the complete sample
+interval. Partial coverage is not enough to label a sample: it remains
+in the aligner's unlabeled collection with
+`alignment_status="unlabeled"`,
+`alignment_reason="partial_annotation_coverage"`, and the IDs of matching
+annotations in metadata. This does not abort preparation of other fully
+annotated samples. Samples with no matching annotation also remain unlabeled
+and are not used as supervised examples. When multiple same-behavior
+annotations jointly support a label, every matched annotation is preserved in
+deterministic order under `annotation_provenance` and `annotation_ids`.
+Legacy scalar provenance fields are populated only when exactly one
+annotation supports the sample; composite evidence is not misrepresented by
+selecting one fragment. Conflicting behavior labels are rejected by the
+strict experiment configuration. The aligner retains an explicit
+`require_full_coverage=False` option for legacy callers that intentionally
+allow partial-overlap labeling. Explicit
 `sequence_length` remains available for legacy fixed-length feature workflows,
 but a truncated or padded sequence must not be passed off as a complete
 annotation interval.

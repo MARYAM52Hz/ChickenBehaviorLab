@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from chicken_behavior_lab.dataset.sample import GraphSample
-from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.identifiers import normalize_track_id, normalize_video_id
 
 
 @dataclass(slots=True)
@@ -76,48 +76,99 @@ class TemporalGraphSample:
         self._validate_metadata()
 
     def _validate_graph_consistency(self) -> None:
-        first_graph = self.graphs[0]
+        """Ensure all available graph identities agree with the temporal sample."""
+        graph_video_ids: set[str] = set()
+        graph_track_ids: set[str] = set()
 
-        first_video_id = first_graph.get_metadata(
-            "video_id"
-        )
+        for index, graph_sample in enumerate(self.graphs):
+            raw_video_id = graph_sample.get_metadata("video_id")
+            raw_track_id = graph_sample.get_metadata("track_id")
 
-        first_track_id = first_graph.get_metadata(
-            "track_id"
-        )
+            if raw_video_id is not None:
+                try:
+                    graph_video_ids.add(normalize_video_id(raw_video_id))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "Temporal graph contains an invalid video_id "
+                        f"at index {index}."
+                    ) from exc
 
-        for index, graph_sample in enumerate(
-            self.graphs[1:],
-            start=1,
-        ):
-            video_id = graph_sample.get_metadata(
-                "video_id"
+            if raw_track_id is not None:
+                try:
+                    graph_track_ids.add(normalize_track_id(raw_track_id))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "Temporal graph contains an invalid track_id "
+                        f"at index {index}."
+                    ) from exc
+
+        if len(graph_video_ids) > 1:
+            raise ValueError(
+                "All graphs in a temporal sample must belong to the same video_id."
+            )
+        if len(graph_track_ids) > 1:
+            raise ValueError(
+                "All graphs in a temporal sample must belong to the same track_id."
             )
 
-            track_id = graph_sample.get_metadata(
-                "track_id"
-            )
+        def declared_schema(graph_sample: GraphSample, field: str):
+            metadata = graph_sample.metadata or {}
+            value = metadata.get(field)
+            if value is not None:
+                return tuple(value)
+            graph = graph_sample.graph
+            if field == "keypoint_order":
+                value = getattr(graph, "keypoint_types", None)
+                if value is not None:
+                    return tuple(
+                        item.value if hasattr(item, "value") else item
+                        for item in value
+                    )
+            elif field == "node_feature_names":
+                value = getattr(graph, "feature_names", None)
+                if value is not None:
+                    return tuple(value)
+            return None
 
-            if (
-                first_video_id is not None
-                and video_id is not None
-                and video_id != first_video_id
-            ):
+        schema_fields = ("keypoint_order", "node_feature_names")
+        reference_sample = self.graphs[0]
+        for field in schema_fields:
+            reference_value = declared_schema(reference_sample, field)
+            for index, graph_sample in enumerate(self.graphs[1:], start=1):
+                current_value = declared_schema(graph_sample, field)
+                if (current_value is None) != (reference_value is None):
+                    raise ValueError(
+                        f"All graphs in a temporal sample must consistently declare {field}."
+                    )
+                if current_value is not None and current_value != reference_value:
+                    raise ValueError(
+                        f"All graphs in a temporal sample must use the same {field} and order "
+                        f"(frame {index})."
+                    )
+
+        if self.metadata is None:
+            return
+
+        sample_video_id = self.metadata.get("video_id")
+        if sample_video_id is not None:
+            try:
+                sample_video_id = normalize_video_id(sample_video_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Temporal sample has an invalid metadata.video_id.") from exc
+            if graph_video_ids and sample_video_id not in graph_video_ids:
                 raise ValueError(
-                    "All graphs in a temporal sample must belong "
-                    "to the same video_id. "
-                    f"Mismatch at index {index}."
+                    "Temporal sample metadata.video_id does not match its graph samples."
                 )
 
-            if (
-                first_track_id is not None
-                and track_id is not None
-                and track_id != first_track_id
-            ):
+        sample_track_id = self.metadata.get("track_id")
+        if sample_track_id is not None:
+            try:
+                sample_track_id = normalize_track_id(sample_track_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Temporal sample has an invalid metadata.track_id.") from exc
+            if graph_track_ids and sample_track_id not in graph_track_ids:
                 raise ValueError(
-                    "All graphs in a temporal sample must belong "
-                    "to the same track_id. "
-                    f"Mismatch at index {index}."
+                    "Temporal sample metadata.track_id does not match its graph samples."
                 )
 
     def _validate_metadata(self) -> None:
