@@ -99,6 +99,10 @@ class SkeletonGraph:
 
     node_mask: np.ndarray | None = None
 
+    keypoint_types: tuple | None = None
+
+    feature_names: tuple[str, ...] | None = None
+
     @property
     def num_nodes(self) -> int:
         """Return the number of nodes."""
@@ -187,6 +191,24 @@ class SkeletonGraph:
                     "must equal number of edges."
                 )
             _validate_finite_features(self.edge_features, "edge_features")
+
+        if self.keypoint_types is not None:
+            normalized_order = tuple(
+                item.value if hasattr(item, "value") else item
+                for item in self.keypoint_types
+            )
+            validate_keypoint_order(normalized_order, num_nodes=self.num_nodes)
+        if self.feature_names is not None:
+            if (
+                not isinstance(self.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.feature_names)
+            ):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.num_node_features:
+                raise ValueError("feature_names length must match node feature dimension.")
 
         # -------------------------------------------------
         # Node mask
