@@ -143,6 +143,23 @@ def test_dataset_factory_rejects_non_string_npz_feature_names(tmp_path, field, i
         DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
 
 
+def test_dataset_factory_preserves_node_feature_names(tmp_path):
+    nodes, edges, attrs = _arrays()
+    node_names = ("x", "y", "vx", "vy", "ax", "ay", "confidence")
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+        edge_feature_names=np.asarray(EDGE_FEATURE_NAMES),
+        node_feature_names=np.asarray(node_names),
+    )
+
+    sample = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()[0]
+
+    assert sample.metadata["node_feature_names"] == node_names
+
+
 def test_dataset_factory_rejects_declared_edge_feature_dimension_mismatch(tmp_path):
     nodes, edges, _ = _arrays()
     np.savez(
