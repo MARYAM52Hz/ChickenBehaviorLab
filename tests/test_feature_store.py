@@ -125,6 +125,26 @@ def test_feature_store_round_trips_keypoint_and_feature_order(tmp_path):
     assert loaded.feature_names == sequence.feature_names
 
 
+def test_feature_store_rejects_non_string_feature_names(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.feature_names = ("x", "y", "vx", "vy", "ax", "ay", 7)
+
+    import pytest
+    with pytest.raises(TypeError, match="non-empty strings"):
+        store.save("video_schema", "track_1", sequence)
+
+
+def test_feature_store_rejects_noncanonical_keypoint_types(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = ("beak", "head", "neck")
+
+    import pytest
+    with pytest.raises(TypeError, match="KeypointType"):
+        store.save("video_schema", "track_1", sequence)
+
+
 def test_feature_store_exists(
     tmp_path,
 ):
