@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
+
 
 @dataclass(slots=True)
 class SpatioTemporalGraph:
@@ -120,10 +122,13 @@ class SpatioTemporalGraph:
 
         num_nodes = self.node_features.shape[0]
         if self.keypoint_types is not None:
-            if len(self.keypoint_types) != self.num_keypoints:
-                raise ValueError("keypoint_types length must match num_keypoints.")
-            if len(set(self.keypoint_types)) != self.num_keypoints:
-                raise ValueError("keypoint_types must be unique.")
+            validate_keypoint_order(
+                tuple(
+                    item.value if hasattr(item, "value") else item
+                    for item in self.keypoint_types
+                ),
+                num_nodes=self.num_keypoints,
+            )
         if self.feature_names is not None:
             if any(not isinstance(name, str) or not name.strip() for name in self.feature_names):
                 raise TypeError("feature_names must contain non-empty strings.")
