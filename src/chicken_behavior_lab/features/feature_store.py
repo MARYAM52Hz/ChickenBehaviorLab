@@ -10,6 +10,7 @@ import numpy as np
 from chicken_behavior_lab.features.temporal_features import TemporalFeatureSequence
 from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.core.identifiers import normalize_track_id
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -51,15 +52,23 @@ class FeatureStore:
         if len(sequence.frame_ids) != temporal_length:
             raise ValueError("frame_ids length must match the temporal dimension.")
         if sequence.feature_names is not None:
+            if (
+                not isinstance(sequence.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in sequence.feature_names)
+            ):
+                raise TypeError("feature_names must contain only non-empty strings.")
             if len(sequence.feature_names) != sequence.features.shape[2]:
                 raise ValueError("feature_names length must match the feature dimension.")
             if len(set(sequence.feature_names)) != len(sequence.feature_names):
                 raise ValueError("feature_names must be unique.")
         if sequence.keypoint_types is not None:
-            if len(sequence.keypoint_types) != num_keypoints:
-                raise ValueError("keypoint_types length must match the keypoint dimension.")
-            if len(set(sequence.keypoint_types)) != len(sequence.keypoint_types):
-                raise ValueError("keypoint_types must be unique.")
+            if any(not isinstance(item, KeypointType) for item in sequence.keypoint_types):
+                raise TypeError("keypoint_types must contain only canonical KeypointType values.")
+            validate_keypoint_order(
+                tuple(item.value for item in sequence.keypoint_types),
+                num_nodes=num_keypoints,
+            )
 
     def save(
         self,
