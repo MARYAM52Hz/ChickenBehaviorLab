@@ -76,6 +76,7 @@ def test_dataset_factory_preserves_declared_keypoint_order(tmp_path):
     samples = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
 
     assert samples[0].metadata["keypoint_order"] == keypoint_order
+    assert samples[0].graph.keypoint_types == keypoint_order
 
 
 @pytest.mark.parametrize(
@@ -253,6 +254,24 @@ def test_graph_json_loader_preserves_declared_keypoint_order(tmp_path):
     samples = GraphJsonLoader().load(path)
 
     assert samples[0].metadata["keypoint_order"] == keypoint_order
+
+
+def test_graph_json_loader_attaches_declared_node_schema_to_graph(tmp_path):
+    nodes, edges, attrs = _arrays()
+    node_names = ("x", "y", "vx", "vy", "ax", "ay", "confidence")
+    keypoint_order = ("beak", "head", "neck")
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["graph"]["node_feature_names"] = list(node_names)
+    payload["graph"]["keypoint_order"] = list(keypoint_order)
+    path = tmp_path / "schema.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    sample = GraphJsonLoader().load(path)[0]
+
+    assert sample.graph.feature_names == node_names
+    assert sample.graph.keypoint_types == keypoint_order
+    assert sample.metadata["node_feature_names"] == node_names
+    assert sample.metadata["keypoint_order"] == keypoint_order
 
 
 def test_graph_json_loader_rejects_noncanonical_declared_topology(tmp_path):
