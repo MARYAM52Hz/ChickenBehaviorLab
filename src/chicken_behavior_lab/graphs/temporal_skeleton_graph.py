@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from chicken_behavior_lab.core.enums.keypoints import KeypointType
+from chicken_behavior_lab.core.enums.keypoints import KeypointType, validate_keypoint_order
 
 
 @dataclass(slots=True)
@@ -39,10 +39,10 @@ class TemporalSkeletonGraph:
         if self.node_mask is not None and self.node_mask.shape != (num_frames, num_nodes):
             raise ValueError("node_mask must have shape (T, V).")
         if self.keypoint_types is not None:
-            if len(self.keypoint_types) != num_nodes:
-                raise ValueError("keypoint_types length must match the number of nodes.")
-            if len(set(self.keypoint_types)) != num_nodes:
-                raise ValueError("keypoint_types must contain unique values.")
+            validate_keypoint_order(
+                tuple(item.value for item in self.keypoint_types),
+                num_nodes=num_nodes,
+            )
         if self.feature_names is not None:
             if any(not isinstance(name, str) or not name.strip() for name in self.feature_names):
                 raise TypeError("feature_names must contain non-empty strings.")
