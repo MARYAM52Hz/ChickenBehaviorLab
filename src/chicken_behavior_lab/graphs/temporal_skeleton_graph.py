@@ -18,6 +18,7 @@ class TemporalSkeletonGraph:
     frame_mask: np.ndarray | None = None
     node_mask: np.ndarray | None = None
     keypoint_types: tuple[KeypointType, ...] | None = None
+    feature_names: tuple[str, ...] | None = None
 
     def validate(self) -> None:
         if self.node_features.ndim != 3:
@@ -42,6 +43,13 @@ class TemporalSkeletonGraph:
                 raise ValueError("keypoint_types length must match the number of nodes.")
             if len(set(self.keypoint_types)) != num_nodes:
                 raise ValueError("keypoint_types must contain unique values.")
+        if self.feature_names is not None:
+            if any(not isinstance(name, str) or not name.strip() for name in self.feature_names):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.node_features.shape[2]:
+                raise ValueError("feature_names length must match node feature dimension.")
         if num_edges and (np.any(self.edge_index < 0) or np.any(self.edge_index >= num_nodes)):
             raise ValueError("edge_index contains an invalid node.")
 
