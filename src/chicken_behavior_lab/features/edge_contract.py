@@ -214,7 +214,14 @@ def validate_edge_feature_array(
     num_edges: int,
 ) -> np.ndarray:
     """Validate temporal edge attributes, including legacy unnamed arrays."""
-    attributes = np.asarray(edge_features, dtype=np.float32)
+    raw_attributes = np.asarray(edge_features)
+    if (
+        not np.issubdtype(raw_attributes.dtype, np.number)
+        or np.issubdtype(raw_attributes.dtype, np.bool_)
+        or np.issubdtype(raw_attributes.dtype, np.complexfloating)
+    ):
+        raise TypeError("edge_features must use a real numeric dtype, not booleans or strings.")
+    attributes = raw_attributes.astype(np.float32, copy=False)
     if attributes.ndim != 3 or attributes.shape[:2] != (temporal_length, num_edges):
         raise ValueError(
             "edge_features must have shape (T, E, D) matching node_features and edge_index."
@@ -228,7 +235,14 @@ def validate_edge_feature_array(
 
 def validate_node_feature_array(node_features: np.ndarray) -> np.ndarray:
     """Validate temporal node features before downstream graph construction."""
-    nodes = np.asarray(node_features, dtype=np.float32)
+    raw_nodes = np.asarray(node_features)
+    if (
+        not np.issubdtype(raw_nodes.dtype, np.number)
+        or np.issubdtype(raw_nodes.dtype, np.bool_)
+        or np.issubdtype(raw_nodes.dtype, np.complexfloating)
+    ):
+        raise TypeError("node_features must use a real numeric dtype, not booleans or strings.")
+    nodes = raw_nodes.astype(np.float32, copy=False)
     if nodes.ndim != 3:
         raise ValueError("node_features must have shape (T, V, F).")
     if any(size == 0 for size in nodes.shape):
