@@ -23,6 +23,29 @@ def test_edge_index_is_undirected():
     assert np.array_equal(edge_index, expected)
 
 
+def test_legacy_skeleton_graph_validates_and_retains_node_schema():
+    graph = SkeletonGraph(
+        node_features=np.zeros((3, 2), dtype=np.float32),
+        edge_index=np.empty((2, 0), dtype=np.int64),
+        keypoint_types=("beak", "head", "neck"),
+        feature_names=("x", "y"),
+    )
+    graph.validate()
+    assert graph.keypoint_types == ("beak", "head", "neck")
+    assert graph.feature_names == ("x", "y")
+
+
+def test_legacy_skeleton_graph_rejects_noncanonical_keypoint_schema():
+    import pytest
+    graph = SkeletonGraph(
+        node_features=np.zeros((3, 2), dtype=np.float32),
+        edge_index=np.empty((2, 0), dtype=np.int64),
+        keypoint_types=("beak", "head", "unknown"),
+    )
+    with pytest.raises(ValueError, match="unknown canonical keypoint"):
+        graph.validate()
+
+
 def test_temporal_graph_shape():
     graph = SkeletonGraphBuilder([(0, 1), (1, 2)]).build(create_sequence())
     assert graph.node_features.shape == (4, 3, 7)
