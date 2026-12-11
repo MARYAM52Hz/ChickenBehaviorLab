@@ -67,6 +67,32 @@ trailing edge-feature width of an empty nested list is recovered from
 
 The loader rejects a declared contract that fails any check. It does not silently reorder edges or attempt to guess how edge attributes should be remapped.
 
+## Feature sequence archives and graph archives
+
+The repository has two distinct NPZ contracts. `FeatureStore` writes temporal
+feature-sequence archives with `features`, `frame_mask`, `keypoint_mask`,
+`frame_ids`, optional `feature_names`, and optional canonical `keypoint_types`.
+These archives are not directly interchangeable with the graph-feature NPZ
+files consumed by `DatasetFactory`, which require `node_features`, `edge_index`,
+and `edge_attr`.
+
+Both graph construction paths now retain the node-channel names and anatomical
+keypoint order on their in-memory graph objects. The flattened spatio-temporal
+graph retains the same per-frame keypoint order and node-channel schema.
+`GraphSample`, temporal legacy adapters, PyG conversion, and the temporal
+collator can use these graph-native declarations when sample metadata does not
+duplicate them.
+
+NPZ graph ingestion validates the original stored dtypes before converting
+features to float32. Boolean, string, and complex node or edge arrays are
+rejected rather than silently coerced. Declared node/edge feature names must be
+one-dimensional arrays of unique non-empty strings. The `FeatureStore` writer
+and reader apply corresponding checks to feature-sequence archives.
+
+The graph JSON interface currently provides a loader, not a graph JSON writer.
+Accordingly, JSON ingestion tests establish loader validation and field
+preservation; they do not claim a JSON serialization round-trip.
+
 ## Legacy compatibility
 
 Archives and JSON graph records without `edge_feature_names` continue through
