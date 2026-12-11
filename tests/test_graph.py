@@ -5,6 +5,9 @@ import numpy as np
 from chicken_behavior_lab.features.temporal_features import TemporalFeatureSequence
 from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.graph.graph import SkeletonGraph, TemporalSkeletonGraph
+from chicken_behavior_lab.graphs.temporal_skeleton_graph import (
+    TemporalSkeletonGraph as NewTemporalSkeletonGraph,
+)
 from chicken_behavior_lab.graph.construction import SkeletonGraphBuilder
 
 
@@ -218,3 +221,69 @@ def test_legacy_graph_rejects_non_finite_node_features():
     )
     with pytest.raises(ValueError, match="node_features must contain only finite"):
         graph.validate()
+
+
+
+def _new_temporal_graph(**overrides):
+    values = {
+        "node_features": np.zeros((2, 3, 4), dtype=np.float32),
+        "edge_index": np.asarray([[0, 1], [1, 0]], dtype=np.int64),
+        "edge_features": np.zeros((2, 2, 3), dtype=np.float32),
+        "frame_ids": ("0", "1"),
+    }
+    values.update(overrides)
+    return NewTemporalSkeletonGraph(**values)
+
+
+def test_new_temporal_graph_rejects_non_finite_node_features():
+    import pytest
+
+    nodes = np.zeros((2, 3, 4), dtype=np.float32)
+    nodes[0, 1, 2] = np.nan
+    with pytest.raises(ValueError, match="node_features must contain only finite"):
+        _new_temporal_graph(node_features=nodes).validate()
+
+
+def test_new_temporal_graph_rejects_non_finite_edge_features():
+    import pytest
+
+    edges = np.zeros((2, 2, 3), dtype=np.float32)
+    edges[1, 0, 1] = np.inf
+    with pytest.raises(ValueError, match="edge_features must contain only finite"):
+        _new_temporal_graph(edge_features=edges).validate()
+
+
+def test_new_temporal_graph_rejects_non_integer_edge_index():
+    import pytest
+
+    with pytest.raises(TypeError, match="edge_index must use an integer dtype"):
+        _new_temporal_graph(
+            edge_index=np.asarray([[0.0, 1.5], [1.0, 0.0]], dtype=np.float64)
+        ).validate()
+
+
+def test_new_temporal_graph_rejects_non_binary_masks():
+    import pytest
+
+    with pytest.raises(ValueError, match="frame_mask must contain only boolean or 0/1"):
+        _new_temporal_graph(
+            frame_mask=np.asarray([1, 2], dtype=np.int64)
+        ).validate()
+
+
+def test_new_temporal_graph_rejects_complex_masks():
+    import pytest
+
+    with pytest.raises(TypeError, match="node_mask must use boolean or real numeric"):
+        _new_temporal_graph(
+            node_mask=np.ones((2, 3), dtype=np.complex64)
+        ).validate()
+
+
+def test_new_temporal_graph_rejects_empty_feature_dimensions():
+    import pytest
+
+    with pytest.raises(ValueError, match="non-zero T, V, and F"):
+        _new_temporal_graph(
+            node_features=np.zeros((2, 3, 0), dtype=np.float32)
+        ).validate()
