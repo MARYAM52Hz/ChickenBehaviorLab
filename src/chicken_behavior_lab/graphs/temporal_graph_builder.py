@@ -44,6 +44,7 @@ class TemporalSkeletonGraphBuilder:
             frame_mask=sequence.frame_mask.copy(),
             node_mask=sequence.keypoint_mask.copy(),
             keypoint_types=sequence.keypoint_types,
+            feature_names=sequence.feature_names,
         )
         graph.validate()
         return graph
