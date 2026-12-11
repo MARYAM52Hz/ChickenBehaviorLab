@@ -125,6 +125,48 @@ def test_feature_store_round_trips_keypoint_and_feature_order(tmp_path):
     assert loaded.feature_names == sequence.feature_names
 
 
+def test_feature_store_slice_preserves_feature_schema(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence",
+    )
+    store.save("video_schema", "track_1", sequence)
+
+    sliced = store.load(
+        "video_schema", "track_1", start_frame="101", end_frame="102"
+    )
+
+    assert sliced.keypoint_types == sequence.keypoint_types
+    assert sliced.feature_names == sequence.feature_names
+    assert sliced.frame_ids == ("101", "102")
+
+
+def test_feature_store_rejects_boolean_node_features(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.features = sequence.features.astype(bool)
+
+    import pytest
+    with pytest.raises(TypeError, match="node_features.*real numeric"):
+        store.save("video_schema", "track_1", sequence)
+
+
+def test_feature_store_rejects_non_binary_masks(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_mask[0, 0] = 2
+
+    import pytest
+    with pytest.raises(ValueError, match="keypoint_mask.*0/1"):
+        store.save("video_schema", "track_1", sequence)
+
+
 def test_feature_store_rejects_non_string_feature_names(tmp_path):
     store = FeatureStore(tmp_path)
     sequence = create_sequence()
