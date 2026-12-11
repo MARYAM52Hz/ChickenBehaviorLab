@@ -53,8 +53,17 @@ class TemporalPyGDataset:
             expected_node_feature_dim = self.samples[0].graph.node_features.shape[-1]
             first_metadata = self.samples[0].metadata or {}
             raw_names = first_metadata.get("node_feature_names")
+            if raw_names is None:
+                raw_names = getattr(self.samples[0].graph, "feature_names", None)
             schema_declared = raw_names is not None
             expected_keypoint_order = first_metadata.get("keypoint_order")
+            if expected_keypoint_order is None:
+                graph_order = getattr(self.samples[0].graph, "keypoint_types", None)
+                if graph_order is not None:
+                    expected_keypoint_order = tuple(
+                        item.value if hasattr(item, "value") else item
+                        for item in graph_order
+                    )
             keypoint_order_declared = expected_keypoint_order is not None
             if schema_declared:
                 expected_node_feature_names = tuple(str(name) for name in raw_names)
@@ -84,6 +93,8 @@ class TemporalPyGDataset:
                     )
                 metadata = sample.metadata or {}
                 raw_names = metadata.get("node_feature_names")
+                if raw_names is None:
+                    raw_names = getattr(sample.graph, "feature_names", None)
                 if (raw_names is not None) != schema_declared:
                     raise ValueError(
                         "All samples must either declare node_feature_names or omit them consistently."
@@ -99,6 +110,13 @@ class TemporalPyGDataset:
                             "All temporal graphs in a dataset must use the same node feature names and order."
                         )
                 raw_keypoint_order = metadata.get("keypoint_order")
+                if raw_keypoint_order is None:
+                    graph_order = getattr(sample.graph, "keypoint_types", None)
+                    if graph_order is not None:
+                        raw_keypoint_order = tuple(
+                            item.value if hasattr(item, "value") else item
+                            for item in graph_order
+                        )
                 if (raw_keypoint_order is not None) != keypoint_order_declared:
                     raise ValueError(
                         "All samples must either declare keypoint_order or omit it consistently."
@@ -244,10 +262,21 @@ class TemporalPyGDataset:
         data.end_frame = int(end_frame)
         data.behavior_id = sample.behavior_id
         data.sequence_length = temporal_length
-        if metadata.get("keypoint_order") is not None:
-            data.keypoint_order = tuple(metadata["keypoint_order"])
-        if metadata.get("node_feature_names") is not None:
-            data.node_feature_names = tuple(metadata["node_feature_names"])
+        keypoint_order = metadata.get("keypoint_order")
+        if keypoint_order is None:
+            graph_order = getattr(sample.graph, "keypoint_types", None)
+            if graph_order is not None:
+                keypoint_order = tuple(
+                    item.value if hasattr(item, "value") else item
+                    for item in graph_order
+                )
+        node_feature_names = metadata.get("node_feature_names")
+        if node_feature_names is None:
+            node_feature_names = getattr(sample.graph, "feature_names", None)
+        if keypoint_order is not None:
+            data.keypoint_order = tuple(keypoint_order)
+        if node_feature_names is not None:
+            data.node_feature_names = tuple(node_feature_names)
         return data
 
     @staticmethod
@@ -367,11 +396,23 @@ class TemporalPyGDataset:
         data.end_frame = int(end_frame)
         data.behavior_id = sample.behavior_id
         data.sequence_length = len(graphs)
+        first_graph = sample.graphs[0].graph
         first_metadata = sample.graphs[0].metadata or {}
-        if first_metadata.get("keypoint_order") is not None:
-            data.keypoint_order = tuple(first_metadata["keypoint_order"])
-        if first_metadata.get("node_feature_names") is not None:
-            data.node_feature_names = tuple(first_metadata["node_feature_names"])
+        keypoint_order = first_metadata.get("keypoint_order")
+        if keypoint_order is None:
+            graph_order = getattr(first_graph, "keypoint_types", None)
+            if graph_order is not None:
+                keypoint_order = tuple(
+                    item.value if hasattr(item, "value") else item
+                    for item in graph_order
+                )
+        node_feature_names = first_metadata.get("node_feature_names")
+        if node_feature_names is None:
+            node_feature_names = getattr(first_graph, "feature_names", None)
+        if keypoint_order is not None:
+            data.keypoint_order = tuple(keypoint_order)
+        if node_feature_names is not None:
+            data.node_feature_names = tuple(node_feature_names)
         return data
 
     @property
