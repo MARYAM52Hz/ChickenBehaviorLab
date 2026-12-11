@@ -63,6 +63,8 @@ class SpatioTemporalGraphBuilder:
             num_keypoints=num_keypoints,
             frame_mask=sequence.frame_mask.copy(),
             node_mask=node_mask,
+            keypoint_types=sequence.keypoint_types,
+            feature_names=sequence.feature_names,
         )
         graph.validate()
         return graph
