@@ -455,6 +455,8 @@ def _normalization_sequence(sample: Any) -> TemporalFeatureSequence:
     keypoint_order = graph_order or metadata_order
 
     names = metadata.get("node_feature_names")
+    if names is None:
+        names = getattr(graph, "feature_names", None)
     feature_names = (
         tuple(str(name) for name in names)
         if names is not None
