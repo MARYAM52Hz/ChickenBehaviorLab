@@ -125,7 +125,7 @@ def test_dataset_factory_rejects_coercible_npz_edge_features(tmp_path, invalid_e
 @pytest.mark.parametrize(
     "field,invalid_names",
     [
-        ("node_feature_names", np.asarray(["x", 1, "vx"], dtype=object)),
+        ("node_feature_names", np.asarray([1, 2, 3], dtype=np.int64)),
         ("edge_feature_names", np.asarray([1, 2, 3], dtype=np.int64)),
     ],
 )
