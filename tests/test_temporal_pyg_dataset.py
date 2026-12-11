@@ -72,6 +72,17 @@ def test_dataset_rejects_inconsistent_keypoint_order_between_samples():
         TemporalPyGDataset([first, second])
 
 
+def test_dataset_uses_graph_native_schema_when_metadata_is_absent():
+    sample = make_sample()
+    sample.graph.keypoint_types = ("beak", "head", "neck")
+    sample.graph.feature_names = ("x", "y", "z", "confidence")
+
+    item = TemporalPyGDataset([sample])[0]
+
+    assert item.keypoint_order == ("beak", "head", "neck")
+    assert item.node_feature_names == ("x", "y", "z", "confidence")
+
+
 def test_validation_dataset_uses_training_mapping():
     train = TemporalPyGDataset([make_sample()])
     validation = TemporalPyGDataset(
@@ -175,6 +186,29 @@ def test_legacy_temporal_conversion_rejects_keypoint_order_change():
     sample.graphs[0].metadata["keypoint_order"] = ("beak", "head", "neck")
     sample.graphs[1].metadata["keypoint_order"] = ("head", "beak", "neck")
     sample.graphs[2].metadata["keypoint_order"] = ("beak", "head", "neck")
+
+    with pytest.raises(ValueError, match="same keypoint_order"):
+        TemporalPyGDataset([sample])
+
+
+def test_legacy_temporal_conversion_uses_graph_native_schema():
+    sample = make_legacy_temporal_sample()
+    for graph_sample in sample.graphs:
+        graph_sample.graph.keypoint_types = ("beak", "head", "neck")
+        graph_sample.graph.feature_names = ("x", "y", "z", "confidence")
+
+    item = TemporalPyGDataset([sample])[0]
+
+    assert item.keypoint_order == ("beak", "head", "neck")
+    assert item.node_feature_names == ("x", "y", "z", "confidence")
+
+
+def test_legacy_temporal_sample_rejects_graph_native_schema_mismatch():
+    sample = make_legacy_temporal_sample()
+    for graph_sample in sample.graphs:
+        graph_sample.graph.keypoint_types = ("beak", "head", "neck")
+        graph_sample.graph.feature_names = ("x", "y", "z", "confidence")
+    sample.graphs[1].graph.keypoint_types = ("head", "beak", "neck")
 
     with pytest.raises(ValueError, match="same keypoint_order"):
         TemporalPyGDataset([sample])
