@@ -1,6 +1,7 @@
 import numpy as np
 
 from chicken_behavior_lab.features import TemporalFeatureSequence
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.graphs import TemporalSkeletonGraphBuilder
 
 
@@ -38,6 +39,24 @@ def test_temporal_graph_builder_uses_combined_edge_contract():
             [-1.0, -2.0, np.sqrt(5.0), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ],
     )
+
+
+def test_temporal_graph_builder_preserves_feature_schema():
+    sequence = TemporalFeatureSequence(
+        features=np.zeros((2, 3, 2), dtype=np.float32),
+        frame_mask=np.ones(2, dtype=bool),
+        keypoint_mask=np.ones((2, 3), dtype=bool),
+        frame_ids=("1", "2"),
+        keypoint_types=(KeypointType.BEAK, KeypointType.HEAD, KeypointType.NECK),
+        feature_names=("x", "y"),
+    )
+
+    graph = TemporalSkeletonGraphBuilder(
+        np.array([[0, 1], [1, 2]], dtype=np.int64)
+    ).build(sequence)
+
+    assert graph.keypoint_types == sequence.keypoint_types
+    assert graph.feature_names == sequence.feature_names
 
 
 def test_temporal_graph_builder_preserves_masks_and_zeros_invalid_edges():
