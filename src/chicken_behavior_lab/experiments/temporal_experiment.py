@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import time
 import traceback
@@ -552,6 +553,20 @@ def _apply_motion_normalization(
                 (sample, transformed, edge_features, metadata)
             )
 
+    # Validate every staged candidate on shallow copies before changing any
+    # caller-owned graph/sample. A late validation error must not leave only
+    # part of the dataset normalized.
+    for sample, transformed, edge_features, metadata in staged_updates:
+        candidate = copy.copy(sample)
+        candidate.graph = copy.copy(sample.graph)
+        candidate.graph.node_features = transformed.features
+        candidate.graph.node_mask = transformed.keypoint_mask
+        candidate.graph.edge_features = edge_features
+        if hasattr(candidate.graph, "feature_names"):
+            candidate.graph.feature_names = tuple(transformed.feature_names or ())
+        candidate.metadata = metadata
+        candidate.validate()
+
     for sample, transformed, edge_features, metadata in staged_updates:
         graph = sample.graph
         graph.node_features = transformed.features
@@ -560,7 +575,6 @@ def _apply_motion_normalization(
         if hasattr(graph, "feature_names"):
             graph.feature_names = tuple(transformed.feature_names or ())
         sample.metadata = metadata
-        sample.validate()
 
     metadata = normalizer.to_metadata()
     return normalizer, metadata
