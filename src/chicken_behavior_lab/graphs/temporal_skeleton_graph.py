@@ -40,7 +40,10 @@ class TemporalSkeletonGraph:
             raise ValueError("node_mask must have shape (T, V).")
         if self.keypoint_types is not None:
             validate_keypoint_order(
-                tuple(item.value for item in self.keypoint_types),
+                tuple(
+                    item.value if isinstance(item, KeypointType) else item
+                    for item in self.keypoint_types
+                ),
                 num_nodes=num_nodes,
             )
         if self.feature_names is not None:
