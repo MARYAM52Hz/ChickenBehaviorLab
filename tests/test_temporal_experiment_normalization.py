@@ -118,7 +118,7 @@ def test_normalization_uses_graph_native_feature_names_without_metadata():
     assert sample.graph.feature_names == (
         "x", "y", "vx", "vy", "ax", "ay", "confidence",
     )
-    assert sample.metadata["node_feature_names"] == sample.graph.feature_names
+    assert tuple(sample.metadata["node_feature_names"]) == sample.graph.feature_names
 
 
 def test_normalization_rejects_conflicting_graph_and_metadata_keypoint_orders():
