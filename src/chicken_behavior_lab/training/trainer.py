@@ -534,10 +534,14 @@ class Trainer:
                     "different class-to-index contract."
                 )
 
-            if not self.label_mapping:
-                self.label_mapping = dict(saved_mapping)
+            pending_label_mapping = (
+                dict(saved_mapping) if not self.label_mapping else None
+            )
 
-        elif self.label_mapping:
+        else:
+            pending_label_mapping = None
+
+        if saved_mapping is None and self.label_mapping:
             raise ValueError(
                 "Checkpoint does not contain a label mapping, so its output "
                 "class indices cannot be verified against the trainer."
@@ -550,6 +554,11 @@ class Trainer:
             scheduler=self.scheduler,
             strict=strict,
         )
+
+        # Commit the inferred mapping only after model/optimizer restoration
+        # succeeds, so a failed restore leaves trainer metadata unchanged.
+        if pending_label_mapping is not None:
+            self.label_mapping = pending_label_mapping
 
         best_metric = checkpoint.get(
             "best_metric"
