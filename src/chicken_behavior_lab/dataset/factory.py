@@ -215,6 +215,8 @@ class DatasetFactory:
             frame_mask=frame_mask,
             node_mask=node_mask,
             edge_features=edge_attr,
+            keypoint_types=keypoint_order,
+            feature_names=node_feature_names,
         )
         graph.validate()
         sample = GraphSample(
