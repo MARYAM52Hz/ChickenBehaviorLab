@@ -557,6 +557,8 @@ def _apply_motion_normalization(
         graph.node_features = transformed.features
         graph.node_mask = transformed.keypoint_mask
         graph.edge_features = edge_features
+        if hasattr(graph, "feature_names"):
+            graph.feature_names = tuple(transformed.feature_names or ())
         sample.metadata = metadata
         sample.validate()
 
