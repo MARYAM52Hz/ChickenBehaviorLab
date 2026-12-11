@@ -160,6 +160,7 @@ def test_feature_store_rejects_boolean_node_features(tmp_path):
 def test_feature_store_rejects_non_binary_masks(tmp_path):
     store = FeatureStore(tmp_path)
     sequence = create_sequence()
+    sequence.keypoint_mask = sequence.keypoint_mask.astype(np.int64)
     sequence.keypoint_mask[0, 0] = 2
 
     import pytest
