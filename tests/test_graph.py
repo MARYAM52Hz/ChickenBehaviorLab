@@ -3,6 +3,7 @@
 import numpy as np
 
 from chicken_behavior_lab.features.temporal_features import TemporalFeatureSequence
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.graph.graph import SkeletonGraph, TemporalSkeletonGraph
 from chicken_behavior_lab.graph.construction import SkeletonGraphBuilder
 
@@ -26,6 +27,34 @@ def test_temporal_graph_shape():
     graph = SkeletonGraphBuilder([(0, 1), (1, 2)]).build(create_sequence())
     assert graph.node_features.shape == (4, 3, 7)
     assert graph.edge_index.shape == (2, 4)
+
+
+def test_core_graph_builder_preserves_keypoint_and_feature_order():
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence",
+    )
+
+    graph = SkeletonGraphBuilder([(0, 1), (1, 2)]).build(sequence)
+
+    assert graph.keypoint_types == sequence.keypoint_types
+    assert graph.feature_names == sequence.feature_names
+
+
+def test_core_graph_rejects_misaligned_feature_names():
+    import pytest
+    graph = TemporalSkeletonGraph(
+        node_features=np.zeros((2, 3, 7), dtype=np.float32),
+        edge_index=np.empty((2, 0), dtype=np.int64),
+        feature_names=("x", "y"),
+    )
+    with pytest.raises(ValueError, match="feature_names length"):
+        graph.validate()
 
 
 def test_combined_edge_features_are_attached():
