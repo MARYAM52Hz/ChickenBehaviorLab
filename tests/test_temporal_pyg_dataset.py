@@ -259,3 +259,15 @@ def test_legacy_temporal_sequence_builder_still_feeds_temporal_pyg_dataset():
     assert item.track_id == "track_1"
     assert item.start_frame == 200
     assert item.end_frame == 202
+
+
+
+def test_legacy_temporal_conversion_keeps_observed_frame_with_no_keypoints():
+    sample = make_legacy_temporal_sample("legacy_detection_gap", length=3)
+    sample.graphs[0].graph.node_mask[:] = False
+
+    item = TemporalPyGDataset([sample])[0]
+
+    assert item.frame_mask.tolist() == [True, True, True]
+    assert item.node_mask[0].tolist() == [False, False, False]
+    assert item.edge_mask[0].tolist() == [False, False]
