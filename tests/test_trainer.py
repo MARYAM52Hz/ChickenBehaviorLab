@@ -179,3 +179,34 @@ def test_trainer_round_trips_experiment_checkpoint_metadata(tmp_path) -> None:
 
     assert restored.load_checkpoint() == 1
     assert restored.loaded_experiment_metadata == expected_metadata
+
+def test_trainer_does_not_commit_inferred_mapping_when_restore_fails(tmp_path, monkeypatch) -> None:
+    model = TinyClassifier()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        criterion=nn.CrossEntropyLoss(),
+        device="cpu",
+        checkpoint_dir=tmp_path,
+    )
+    trainer.checkpoint_manager.save(
+        model=model,
+        optimizer=optimizer,
+        epoch=3,
+        label_mapping={"class_a": 0, "class_b": 1},
+    )
+
+    def fail_restore(*args, **kwargs):
+        raise RuntimeError("simulated restore failure")
+
+    monkeypatch.setattr(trainer.checkpoint_manager, "restore", fail_restore)
+    try:
+        trainer.load_checkpoint()
+    except RuntimeError as exc:
+        assert "simulated restore failure" in str(exc)
+    else:
+        raise AssertionError("Expected checkpoint restoration to fail.")
+
+    assert trainer.label_mapping == {}
+
