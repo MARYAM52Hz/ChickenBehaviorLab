@@ -86,6 +86,26 @@ class GraphSample:
                 num_nodes=self.graph.node_features.shape[-2],
             )
 
+        graph_names = getattr(self.graph, "feature_names", None)
+        metadata_names = self.metadata.get("node_feature_names")
+        if graph_names is not None and metadata_names is not None:
+            if tuple(graph_names) != tuple(metadata_names):
+                raise ValueError(
+                    "metadata.node_feature_names must match graph.feature_names."
+                )
+
+        graph_order = getattr(self.graph, "keypoint_types", None)
+        metadata_order = self.metadata.get("keypoint_order")
+        if graph_order is not None and metadata_order is not None:
+            normalized_graph_order = tuple(
+                item.value if hasattr(item, "value") else item
+                for item in graph_order
+            )
+            if normalized_graph_order != tuple(metadata_order):
+                raise ValueError(
+                    "metadata.keypoint_order must match graph.keypoint_types."
+                )
+
         if "video_id" in self.metadata:
             try:
                 normalize_video_id(self.metadata["video_id"])
