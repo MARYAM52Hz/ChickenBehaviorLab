@@ -78,3 +78,125 @@ def test_temporal_behavior_gnn_backward():
     loss.backward()
     gradients = [p.grad for p in model.parameters() if p.requires_grad]
     assert any(g is not None and torch.isfinite(g).all() for g in gradients)
+
+
+
+def test_temporal_gnn_handles_empty_spatial_edge_set_end_to_end():
+    length = 3
+    graph = TemporalSkeletonGraph(
+        node_features=np.ones((length, 5, 8), dtype=np.float32),
+        edge_index=np.empty((2, 0), dtype=np.int64),
+        frame_mask=np.ones(length, dtype=bool),
+        node_mask=np.ones((length, 5), dtype=bool),
+        edge_features=np.empty((length, 0, 9), dtype=np.float32),
+    )
+    sample = GraphSample(
+        graph=graph,
+        label=0,
+        behavior_id="feeding",
+        sample_id="empty_edges",
+        metadata={
+            "video_id": "video_empty",
+            "track_id": "track_1",
+            "start_frame": 10,
+            "end_frame": 12,
+        },
+    )
+    dataset = TemporalPyGDataset([sample])
+    loader = make_temporal_dataloader(dataset, batch_size=1, shuffle=False)
+    batch = next(iter(loader))
+    model = TemporalBehaviorGNN(
+        node_feature_dim=8,
+        edge_feature_dim=9,
+        spatial_hidden_dim=16,
+        temporal_hidden_dim=24,
+        num_classes=2,
+        num_gnn_layers=1,
+        num_gru_layers=1,
+        dropout=0.0,
+    )
+
+    assert batch.edge_index.shape == (2, 0)
+    assert batch.edge_attr.shape == (1, length, 0, 9)
+    assert batch.frame_batches[0].edge_index.shape == (2, 0)
+    assert batch.frame_batches[0].edge_attr.shape == (0, 9)
+    logits = model(batch)
+    assert logits.shape == (1, 2)
+    assert torch.isfinite(logits).all()
+
+
+def test_temporal_dataset_rejects_inconsistent_declared_node_feature_order():
+    import pytest
+
+    names = ("x", "y", "vx", "vy", "ax", "ay", "confidence", "extra")
+    first = make_sample("schema_a", 3, 0)
+    second = make_sample("schema_b", 3, 1)
+    first.metadata["node_feature_names"] = names
+    second.metadata["node_feature_names"] = (
+        "y", "x", "vx", "vy", "ax", "ay", "confidence", "extra"
+    )
+
+    with pytest.raises(ValueError, match="same node feature names and order"):
+        TemporalPyGDataset([first, second])
+
+
+def test_temporal_dataset_rejects_mixed_declared_and_undeclared_node_schema():
+    import pytest
+
+    first = make_sample("schema_declared", 3, 0)
+    second = make_sample("schema_legacy", 3, 1)
+    first.metadata["node_feature_names"] = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence", "extra"
+    )
+
+    with pytest.raises(ValueError, match="either declare node_feature_names"):
+        TemporalPyGDataset([first, second])
+
+
+def test_valid_video_frame_without_detected_keypoints_is_kept_as_zero_observation():
+    sample = make_sample("missed_detection", 3, 0)
+    sample.graph.frame_mask[1] = True
+    sample.graph.node_mask[1] = False
+    sample.validate()
+
+    dataset = TemporalPyGDataset([sample])
+    batch = next(iter(make_temporal_dataloader(dataset, batch_size=1)))
+    model = make_model()
+    captured = {}
+
+    def capture_sequence(_module, args):
+        captured["sequence"] = args[0].detach().clone()
+
+    hook = model.temporal_encoder.register_forward_pre_hook(capture_sequence)
+    logits = model(batch)
+    hook.remove()
+
+    assert batch.frame_mask[0].tolist() == [True, True, True]
+    assert not batch.node_mask[0, 1].any()
+    assert captured["sequence"].shape[1] == 3
+    assert torch.count_nonzero(captured["sequence"][:, 1, :]) == 0
+    assert torch.isfinite(logits).all()
+
+
+def test_unobserved_frame_is_excluded_from_gru_sequence():
+    sample = make_sample("unobserved_frame", 3, 0)
+    sample.graph.frame_mask[1] = False
+    sample.graph.node_mask[1] = True
+    sample.validate()
+
+    dataset = TemporalPyGDataset([sample])
+    batch = next(iter(make_temporal_dataloader(dataset, batch_size=1)))
+    model = make_model()
+    captured = {}
+
+    def capture_sequence(_module, args):
+        captured["sequence"] = args[0].detach().clone()
+
+    hook = model.temporal_encoder.register_forward_pre_hook(capture_sequence)
+    logits = model(batch)
+    hook.remove()
+
+    assert batch.frame_mask[0].tolist() == [True, False, True]
+    assert not batch.node_mask[0, 1].any()
+    assert captured["sequence"].shape[1] == 2
+    assert torch.isfinite(logits).all()

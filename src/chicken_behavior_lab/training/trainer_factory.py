@@ -21,6 +21,7 @@ def build_trainer(
     checkpoint_dir: str | None = None,
     checkpoint_path: str | None = None,
     training_config: dict[str, Any] | None = None,
+    checkpoint_metadata: dict[str, Any] | None = None,
     scheduler: Any | None = None,
 ) -> Trainer:
 
@@ -36,5 +37,6 @@ def build_trainer(
         checkpoint_dir=checkpoint_dir,
         checkpoint_path=checkpoint_path,
         training_config=training_config,
+        checkpoint_metadata=checkpoint_metadata,
         scheduler=scheduler,
     )

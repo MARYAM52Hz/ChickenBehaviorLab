@@ -130,3 +130,99 @@ def test_report_is_json_compatible():
     assert payload["is_valid"] is True
     assert payload["class_counts"]["train"] == {"feeding": 1}
     assert payload["sample_counts"]["test"] == 1
+
+
+
+def test_track_split_reports_video_overlap_even_when_track_groups_are_disjoint():
+    train = [make_sample("tr1", "feeding", "shared_video", track_id=1)]
+    validation = [make_sample("va1", "feeding", "shared_video", track_id=2)]
+    test = [make_sample("te1", "feeding", "test_video", track_id=3)]
+
+    report = inspect_split_quality(
+        train,
+        validation,
+        test,
+        group_key="track_id",
+    )
+
+    # Track identities are disjoint, but the same source recording is shared.
+    assert not report.has_group_leakage
+    assert report.has_video_leakage
+    assert report.video_overlaps["train_validation"] == ["shared_video"]
+    assert report.to_dict()["has_video_leakage"] is True
+
+
+def test_video_overlap_uses_canonical_whitespace_trimmed_ids():
+    train = [make_sample("tr1", "feeding", " shared_video ")]
+    validation = [make_sample("va1", "feeding", "shared_video")]
+    test = [make_sample("te1", "feeding", "test_video")]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.video_overlaps["train_validation"] == ["shared_video"]
+    assert report.has_group_leakage
+
+
+def test_distinct_sample_ids_with_same_source_interval_are_detected():
+    train = [make_sample("train-copy", "feeding", "video_a", track_id=1)]
+    validation = [make_sample("validation-copy", "feeding", "video_a", track_id=1)]
+    test = [make_sample("test-unique", "feeding", "video_b", track_id=1)]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.duplicate_source_intervals == [
+        "video_a::track_1::frames::0-10"
+    ]
+    assert not report.is_valid
+    assert report.to_dict()["duplicate_source_intervals"] == [
+        "video_a::track_1::frames::0-10"
+    ]
+
+
+def test_partial_source_interval_overlap_is_not_exact_duplicate():
+    train = [make_sample("train-window", "feeding", "video_a", track_id=1)]
+    validation = [
+        make_sample("validation-window", "feeding", "video_a", track_id=1)
+    ]
+    validation[0].metadata["start_frame"] = 5
+    validation[0].metadata["end_frame"] = 15
+    test = [make_sample("test-unique", "feeding", "video_b", track_id=1)]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.duplicate_source_intervals == []
+
+
+def test_partial_temporal_overlap_is_reported_within_source_track():
+    train = [make_sample("train-first", "feeding", "video_a", track_id=1)]
+    train[0].metadata["start_frame"] = 0
+    train[0].metadata["end_frame"] = 10
+    validation = [make_sample("validation-unique", "walking", "video_b", track_id=1)]
+    validation[0].metadata["start_frame"] = 0
+    validation[0].metadata["end_frame"] = 10
+    test = [make_sample("test-second", "feeding", "video_a", track_id=1)]
+    test[0].metadata["start_frame"] = 5
+    test[0].metadata["end_frame"] = 15
+
+    # The same source track in train and test is already a group/video leak.
+    # This test checks that the partial frame overlap is also made explicit.
+    report = inspect_split_quality(train, validation, test)
+
+    assert len(report.overlapping_source_intervals) == 1
+    assert "overlap=5-10" in report.overlapping_source_intervals[0]
+    assert "train:train-first" in report.overlapping_source_intervals[0]
+    assert "test:test-second" in report.overlapping_source_intervals[0]
+
+
+def test_adjacent_temporal_intervals_are_not_reported_as_overlapping():
+    train = [make_sample("first", "feeding", "video_a", track_id=1)]
+    train[0].metadata["start_frame"] = 0
+    train[0].metadata["end_frame"] = 10
+    validation = [make_sample("second", "feeding", "video_a", track_id=1)]
+    validation[0].metadata["start_frame"] = 11
+    validation[0].metadata["end_frame"] = 20
+    test = [make_sample("third", "feeding", "video_b", track_id=1)]
+
+    report = inspect_split_quality(train, validation, test)
+
+    assert report.overlapping_source_intervals == []

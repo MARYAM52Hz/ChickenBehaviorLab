@@ -37,6 +37,7 @@ class Trainer:
         label_to_index: dict[str, int] | None = None,
 
         training_config: dict[str, Any] | None = None,
+        checkpoint_metadata: dict[str, Any] | None = None,
 
         scheduler: Any | None = None,
 
@@ -85,6 +86,8 @@ class Trainer:
         self.training_config = dict(
             training_config or {}
         )
+        self.checkpoint_metadata = dict(checkpoint_metadata or {})
+        self.loaded_experiment_metadata: dict[str, Any] = {}
 
         if scheduler is not None:
             self.scheduler = scheduler
@@ -444,6 +447,7 @@ class Trainer:
             metadata={
                 "training_config": self.training_config,
                 "best_epoch": self.best_epoch,
+                "experiment_metadata": self.checkpoint_metadata,
             },
         )
 
@@ -471,6 +475,8 @@ class Trainer:
             val_metrics=val_metrics,
             metadata={
                 "training_config": self.training_config,
+                "best_epoch": self.best_epoch,
+                "experiment_metadata": self.checkpoint_metadata,
                 **(metadata or {}),
             },
         )
@@ -492,6 +498,55 @@ class Trainer:
             map_location=self.device,
         )
 
+        saved_mapping = checkpoint.get("label_mapping")
+        if saved_mapping is None:
+            saved_mapping = checkpoint.get("label_to_index")
+
+        if saved_mapping is not None:
+            if not isinstance(saved_mapping, dict):
+                raise TypeError(
+                    "Checkpoint label mapping must be a dictionary."
+                )
+            if any(
+                not isinstance(label, str)
+                or isinstance(index, bool)
+                or not isinstance(index, int)
+                for label, index in saved_mapping.items()
+            ):
+                raise ValueError(
+                    "Checkpoint label mapping must map string labels "
+                    "to integer class indices."
+                )
+            saved_indices = list(saved_mapping.values())
+            if (
+                len(saved_indices) != len(set(saved_indices))
+                or sorted(saved_indices) != list(range(len(saved_indices)))
+            ):
+                raise ValueError(
+                    "Checkpoint label mapping indices must be unique, "
+                    "contiguous, and start at 0."
+                )
+
+            if self.label_mapping and self.label_mapping != saved_mapping:
+                raise ValueError(
+                    "Checkpoint label mapping does not match the trainer "
+                    "label mapping. Refusing to load weights with a "
+                    "different class-to-index contract."
+                )
+
+            pending_label_mapping = (
+                dict(saved_mapping) if not self.label_mapping else None
+            )
+
+        else:
+            pending_label_mapping = None
+
+        if saved_mapping is None and self.label_mapping:
+            raise ValueError(
+                "Checkpoint does not contain a label mapping, so its output "
+                "class indices cannot be verified against the trainer."
+            )
+
         epoch = self.checkpoint_manager.restore(
             checkpoint,
             model=self.model,
@@ -499,6 +554,11 @@ class Trainer:
             scheduler=self.scheduler,
             strict=strict,
         )
+
+        # Commit the inferred mapping only after model/optimizer restoration
+        # succeeds, so a failed restore leaves trainer metadata unchanged.
+        if pending_label_mapping is not None:
+            self.label_mapping = pending_label_mapping
 
         best_metric = checkpoint.get(
             "best_metric"
@@ -523,5 +583,10 @@ class Trainer:
                 self.best_epoch = int(
                     best_epoch
                 )
+
+            experiment_metadata = metadata.get("experiment_metadata", {})
+            if not isinstance(experiment_metadata, dict):
+                raise TypeError("Checkpoint experiment_metadata must be a dictionary.")
+            self.loaded_experiment_metadata = dict(experiment_metadata)
 
         return epoch

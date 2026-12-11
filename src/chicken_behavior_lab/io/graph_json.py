@@ -7,7 +7,15 @@ from typing import Any
 import numpy as np
 
 from chicken_behavior_lab.dataset.sample import GraphSample
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
+from chicken_behavior_lab.features.edge_contract import (
+    validate_declared_edge_contract,
+    validate_binary_mask,
+    validate_edge_index_input,
+    validate_node_feature_array,
+    validate_edge_feature_array,
+)
 
 
 class GraphJsonLoader:
@@ -137,6 +145,13 @@ class GraphJsonLoader:
                 f"{sorted(missing)}"
             )
 
+        for field_name in ("sample_id", "behavior_id"):
+            value = data[field_name]
+            if not isinstance(value, str):
+                raise TypeError(f"Graph sample {field_name} must be a string.")
+            if not value.strip():
+                raise ValueError(f"Graph sample {field_name} cannot be empty.")
+
         graph_data = data["graph"]
 
         if not isinstance(
@@ -164,51 +179,155 @@ class GraphJsonLoader:
                 f"{sorted(missing_graph)}"
             )
 
-        node_features = np.asarray(
-            graph_data["node_features"],
-            dtype=np.float32,
+        node_features = validate_node_feature_array(
+            self._json_numeric_array(graph_data["node_features"], "node_features")
         )
 
-        edge_index = np.asarray(
-            graph_data["edge_index"],
-            dtype=np.int64,
+        edge_index = validate_edge_index_input(graph_data["edge_index"])
+
+        edge_feature_names = self._optional_string_sequence(
+            graph_data.get("edge_feature_names"), "edge_feature_names"
         )
+        node_feature_names = self._optional_string_sequence(
+            graph_data.get("node_feature_names"), "node_feature_names"
+        )
+        keypoint_order = validate_keypoint_order(
+            graph_data.get("keypoint_order"),
+            num_nodes=node_features.shape[1],
+        )
+        if (
+            node_feature_names is not None
+            and len(node_feature_names) != node_features.shape[2]
+        ):
+            raise ValueError(
+                "node_feature_names length must match node feature dimension."
+            )
+        if (
+            keypoint_order is not None
+            and len(keypoint_order) != node_features.shape[1]
+        ):
+            raise ValueError(
+                "keypoint_order length must match the number of graph nodes."
+            )
 
         edge_features = None
 
         if graph_data.get(
             "edge_features"
         ) is not None:
-            edge_features = np.asarray(
-                graph_data["edge_features"],
-                dtype=np.float32,
+            edge_features = self._json_numeric_array(
+                graph_data["edge_features"], "edge_features"
+            ).astype(np.float32, copy=False)
+            # JSON arrays with E=0 cannot encode the trailing feature
+            # dimension; recover it from the declared channel names.
+            if (
+                edge_features.ndim == 2
+                and edge_features.shape[1] == 0
+                and edge_feature_names is not None
+            ):
+                edge_features = edge_features.reshape(
+                    node_features.shape[0],
+                    0,
+                    len(edge_feature_names),
+                )
+            edge_features = validate_edge_feature_array(
+                edge_features,
+                temporal_length=node_features.shape[0],
+                num_edges=edge_index.shape[1],
             )
 
-        graph = TemporalSkeletonGraph(
+        frame_mask = (
+            validate_binary_mask(
+                graph_data["frame_mask"],
+                name="frame_mask",
+                shape=(node_features.shape[0],),
+            )
+            if graph_data.get("frame_mask") is not None
+            else None
+        )
+        node_mask = (
+            validate_binary_mask(
+                graph_data["node_mask"],
+                name="node_mask",
+                shape=node_features.shape[:2],
+            )
+            if graph_data.get("node_mask") is not None
+            else None
+        )
+        validate_declared_edge_contract(
             node_features=node_features,
             edge_index=edge_index,
             edge_features=edge_features,
+            edge_feature_names=edge_feature_names,
+            node_feature_names=node_feature_names,
+            frame_mask=frame_mask,
+            node_mask=node_mask,
         )
+        graph = TemporalSkeletonGraph(
+            node_features=node_features,
+            edge_index=edge_index,
+            frame_mask=frame_mask,
+            node_mask=node_mask,
+            edge_features=edge_features,
+            keypoint_types=keypoint_order,
+            feature_names=node_feature_names,
+        )
+
+        raw_metadata = data.get("metadata")
+        if raw_metadata is not None and not isinstance(raw_metadata, dict):
+            raise TypeError("Graph sample metadata must be a JSON object or null.")
+        metadata = dict(raw_metadata) if raw_metadata is not None else {}
+        if node_feature_names is not None:
+            metadata["node_feature_names"] = node_feature_names
+        if keypoint_order is not None:
+            metadata["keypoint_order"] = keypoint_order
+
+        label = data["label"]
+        if isinstance(label, bool) or not isinstance(label, int):
+            raise TypeError(
+                "Graph sample label must be a JSON integer, not a boolean."
+            )
 
         sample = GraphSample(
             graph=graph,
-            label=int(data["label"]),
-            behavior_id=str(
-                data["behavior_id"]
-            ),
-            sample_id=str(
-                data["sample_id"]
-            ),
-            metadata=(
-                dict(data["metadata"])
-                if data.get("metadata") is not None
-                else None
-            ),
+            label=label,
+            behavior_id=data["behavior_id"],
+            sample_id=data["sample_id"],
+            metadata=metadata or None,
         )
 
         sample.validate()
 
         return sample
+
+    @staticmethod
+    def _json_numeric_array(value: Any, name: str) -> np.ndarray:
+        """Reject booleans and numeric strings before NumPy can coerce them."""
+        def validate(item: Any) -> None:
+            if isinstance(item, list):
+                for child in item:
+                    validate(child)
+                return
+            if isinstance(item, bool) or not isinstance(item, (int, float)):
+                raise TypeError(f"{name} must contain only JSON numbers, not booleans or strings.")
+
+        validate(value)
+        try:
+            return np.asarray(value)
+        except (TypeError, ValueError) as exc:
+            raise TypeError(f"{name} must be a rectangular numeric JSON array.") from exc
+
+    @staticmethod
+    def _optional_string_sequence(value: Any, name: str) -> tuple[str, ...] | None:
+        if value is None:
+            return None
+        if not isinstance(value, list) or any(
+            not isinstance(item, str) or not item.strip() for item in value
+        ):
+            raise TypeError(f"{name} must be a JSON array of non-empty strings.")
+        if len(set(value)) != len(value):
+            raise ValueError(f"{name} values must be unique.")
+        return tuple(value)
 
     @staticmethod
     def _validate_unique_sample_ids(

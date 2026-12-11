@@ -1,5 +1,7 @@
 import numpy as np
 
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
+
 from chicken_behavior_lab.features import (
     FeatureStore,
     TemporalFeatureSequence,
@@ -96,6 +98,94 @@ def test_feature_store_save_and_load(
         loaded.frame_ids
         == sequence.frame_ids
     )
+
+
+def test_feature_store_round_trips_keypoint_and_feature_order(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = (
+        "x",
+        "y",
+        "vx",
+        "vy",
+        "ax",
+        "ay",
+        "confidence",
+    )
+
+    store.save("video_schema", "track_1", sequence)
+    loaded = store.load("video_schema", "track_1")
+
+    assert loaded.keypoint_types == sequence.keypoint_types
+    assert loaded.feature_names == sequence.feature_names
+
+
+def test_feature_store_slice_preserves_feature_schema(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence",
+    )
+    store.save("video_schema", "track_1", sequence)
+
+    sliced = store.load(
+        "video_schema", "track_1", start_frame="101", end_frame="102"
+    )
+
+    assert sliced.keypoint_types == sequence.keypoint_types
+    assert sliced.feature_names == sequence.feature_names
+    assert sliced.frame_ids == ("101", "102")
+
+
+def test_feature_store_rejects_boolean_node_features(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.features = sequence.features.astype(bool)
+
+    import pytest
+    with pytest.raises(TypeError, match="node_features.*real numeric"):
+        store.save("video_schema", "track_1", sequence)
+
+
+def test_feature_store_rejects_non_binary_masks(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_mask = sequence.keypoint_mask.astype(np.int64)
+    sequence.keypoint_mask[0, 0] = 2
+
+    import pytest
+    with pytest.raises(ValueError, match="keypoint_mask.*0/1"):
+        store.save("video_schema", "track_1", sequence)
+
+
+def test_feature_store_rejects_non_string_feature_names(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.feature_names = ("x", "y", "vx", "vy", "ax", "ay", 7)
+
+    import pytest
+    with pytest.raises(TypeError, match="non-empty strings"):
+        store.save("video_schema", "track_1", sequence)
+
+
+def test_feature_store_rejects_noncanonical_keypoint_types(tmp_path):
+    store = FeatureStore(tmp_path)
+    sequence = create_sequence()
+    sequence.keypoint_types = ("beak", "head", "neck")
+
+    import pytest
+    with pytest.raises(TypeError, match="KeypointType"):
+        store.save("video_schema", "track_1", sequence)
 
 
 def test_feature_store_exists(

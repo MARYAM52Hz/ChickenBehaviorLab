@@ -21,6 +21,34 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from chicken_behavior_lab.core.enums.keypoints import validate_keypoint_order
+
+
+def _validate_edge_index_dtype(edge_index: np.ndarray) -> None:
+    if not np.issubdtype(edge_index.dtype, np.integer):
+        raise TypeError("edge_index must use an integer dtype.")
+
+
+def _validate_finite_features(features: np.ndarray, name: str) -> None:
+    if not np.issubdtype(features.dtype, np.number) or np.issubdtype(
+        features.dtype, np.complexfloating
+    ):
+        raise TypeError(f"{name} must use a real numeric dtype.")
+    if not np.isfinite(features).all():
+        raise ValueError(f"{name} must contain only finite values.")
+
+
+def _validate_binary_mask(mask: np.ndarray, name: str) -> None:
+    if mask.dtype == np.bool_:
+        return
+    if (
+        not np.issubdtype(mask.dtype, np.number)
+        or np.issubdtype(mask.dtype, np.complexfloating)
+    ):
+        raise TypeError(f"{name} must use boolean or real numeric values.")
+    if not np.isfinite(mask).all() or not np.isin(mask, (0, 1)).all():
+        raise ValueError(f"{name} must contain only boolean or 0/1 values.")
+
 
 @dataclass(slots=True)
 class SkeletonGraph:
@@ -71,6 +99,10 @@ class SkeletonGraph:
 
     node_mask: np.ndarray | None = None
 
+    keypoint_types: tuple | None = None
+
+    feature_names: tuple[str, ...] | None = None
+
     @property
     def num_nodes(self) -> int:
         """Return the number of nodes."""
@@ -113,6 +145,9 @@ class SkeletonGraph:
                 "node_features must have shape "
                 "(V, F)."
             )
+        if any(size == 0 for size in self.node_features.shape):
+            raise ValueError("node_features must have non-zero V and F dimensions.")
+        _validate_finite_features(self.node_features, "node_features")
 
         # -------------------------------------------------
         # Edge index
@@ -131,6 +166,7 @@ class SkeletonGraph:
                 "edge_index first dimension "
                 "must be 2."
             )
+        _validate_edge_index_dtype(self.edge_index)
 
         # -------------------------------------------------
         # Edge features
@@ -154,6 +190,25 @@ class SkeletonGraph:
                     "Number of edge features "
                     "must equal number of edges."
                 )
+            _validate_finite_features(self.edge_features, "edge_features")
+
+        if self.keypoint_types is not None:
+            normalized_order = tuple(
+                item.value if hasattr(item, "value") else item
+                for item in self.keypoint_types
+            )
+            validate_keypoint_order(normalized_order, num_nodes=self.num_nodes)
+        if self.feature_names is not None:
+            if (
+                not isinstance(self.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.feature_names)
+            ):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.num_node_features:
+                raise ValueError("feature_names length must match node feature dimension.")
 
         # -------------------------------------------------
         # Node mask
@@ -169,6 +224,7 @@ class SkeletonGraph:
                     "node_mask must have shape "
                     "(V,)."
                 )
+            _validate_binary_mask(self.node_mask, "node_mask")
 
         # -------------------------------------------------
         # Edge index range
@@ -244,6 +300,10 @@ class TemporalSkeletonGraph:
 
     edge_features: np.ndarray | None = None
 
+    keypoint_types: tuple[str, ...] | None = None
+
+    feature_names: tuple[str, ...] | None = None
+
     @property
     def temporal_length(self) -> int:
         """Return number of temporal frames."""
@@ -292,6 +352,9 @@ class TemporalSkeletonGraph:
                 "node_features must have shape "
                 "(T, V, F)."
             )
+        if any(size == 0 for size in self.node_features.shape):
+            raise ValueError("node_features must have non-zero T, V, and F dimensions.")
+        _validate_finite_features(self.node_features, "node_features")
 
         # -------------------------------------------------
         # Edge index
@@ -310,6 +373,7 @@ class TemporalSkeletonGraph:
                 "edge_index first dimension "
                 "must be 2."
             )
+        _validate_edge_index_dtype(self.edge_index)
 
         # -------------------------------------------------
         # Dimensions
@@ -322,6 +386,25 @@ class TemporalSkeletonGraph:
         num_nodes = (
             self.node_features.shape[1]
         )
+        if self.keypoint_types is not None:
+            validate_keypoint_order(
+                tuple(
+                    item.value if hasattr(item, "value") else item
+                    for item in self.keypoint_types
+                ),
+                num_nodes=num_nodes,
+            )
+        if self.feature_names is not None:
+            if (
+                not isinstance(self.feature_names, (list, tuple))
+                or any(not isinstance(name, str) or not name.strip()
+                       for name in self.feature_names)
+            ):
+                raise TypeError("feature_names must contain non-empty strings.")
+            if len(set(self.feature_names)) != len(self.feature_names):
+                raise ValueError("feature_names must be unique.")
+            if len(self.feature_names) != self.node_features.shape[2]:
+                raise ValueError("feature_names length must match node feature dimension.")
 
         # -------------------------------------------------
         # Frame mask
@@ -334,6 +417,7 @@ class TemporalSkeletonGraph:
                 "frame_mask must have shape "
                 "(T,)."
             )
+        _validate_binary_mask(self.frame_mask, "frame_mask")
 
         # -------------------------------------------------
         # Node mask
@@ -346,6 +430,7 @@ class TemporalSkeletonGraph:
                 "node_mask must have shape "
                 "(T, V)."
             )
+        _validate_binary_mask(self.node_mask, "node_mask")
 
         # -------------------------------------------------
         # Edge index range
@@ -404,3 +489,6 @@ class TemporalSkeletonGraph:
                     "edge_features edge "
                     "dimension must equal E."
                 )
+            if self.edge_features.shape[2] == 0:
+                raise ValueError("edge_features must have a non-zero feature dimension.")
+            _validate_finite_features(self.edge_features, "edge_features")
