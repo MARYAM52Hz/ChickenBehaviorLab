@@ -1,6 +1,7 @@
 import numpy as np
 
 from chicken_behavior_lab.features import TemporalFeatureSequence
+from chicken_behavior_lab.core.enums.keypoints import KeypointType
 from chicken_behavior_lab.graphs import SpatioTemporalGraphBuilder
 from chicken_behavior_lab.graph.construction import SkeletonGraphBuilder
 
@@ -35,6 +36,23 @@ def test_spatiotemporal_graph_has_bidirectional_spatial_and_temporal_edges():
     assert graph.num_temporal_edges == 6
     assert graph.num_edges == 14
     assert graph.edge_features.shape == (14, 9)
+
+
+def test_spatiotemporal_graph_preserves_feature_schema():
+    sequence = create_sequence()
+    sequence.keypoint_types = (
+        KeypointType.BEAK,
+        KeypointType.HEAD,
+        KeypointType.NECK,
+    )
+    sequence.feature_names = ("x", "y")
+
+    graph = SpatioTemporalGraphBuilder(
+        np.array([[0, 1], [1, 2]], dtype=np.int64)
+    ).build(sequence)
+
+    assert graph.keypoint_types == sequence.keypoint_types
+    assert graph.feature_names == sequence.feature_names
 
 
 def test_temporal_edge_type_is_preserved():
