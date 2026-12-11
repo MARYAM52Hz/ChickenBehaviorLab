@@ -107,6 +107,20 @@ def test_normalization_uses_declared_keypoint_order_not_enum_order():
     assert sample.graph.keypoint_types == keypoint_order
 
 
+def test_normalization_uses_graph_native_feature_names_without_metadata():
+    sample = make_sample("graph_schema_video", 1.0)
+    sample.graph.feature_names = (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence",
+    )
+
+    _apply_motion_normalization([sample], [], [])
+
+    assert sample.graph.feature_names == (
+        "x", "y", "vx", "vy", "ax", "ay", "confidence",
+    )
+    assert sample.metadata["node_feature_names"] == sample.graph.feature_names
+
+
 def test_normalization_rejects_conflicting_graph_and_metadata_keypoint_orders():
     sample = make_sample("conflicting_order_video", 1.0)
     sample.metadata["keypoint_order"] = [
