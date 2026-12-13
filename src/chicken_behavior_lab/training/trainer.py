@@ -492,6 +492,8 @@ class Trainer:
             map_location=self.device,
         )
 
+        pending_label_mapping = None
+
         saved_mapping = checkpoint.get("label_mapping")
         if saved_mapping is None:
             saved_mapping = checkpoint.get("label_to_index")
