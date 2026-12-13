@@ -12,7 +12,10 @@ The training-facing graph representation is a temporal skeleton graph with:
 New NPZ feature archives and graph JSON records may declare:
 
 - `edge_feature_names`: the exact ordered nine-channel contract;
-- `node_feature_names`: optional names for the node-feature channels when they do not use the legacy canonical XY or seven-channel layout.
+- `node_feature_names`: optional names for the node-feature channels when they do not use the legacy canonical XY or seven-channel layout;
+- `keypoint_order`: the exact ordered keypoint names corresponding to the graph's node dimension.
+
+The optional `keypoint_order` is preserved as sample metadata by both NPZ-manifest and graph-JSON loaders. It is required when anatomy-aware motion normalization is enabled for samples loaded from these formats. The order must identify each node exactly once and use the canonical `KeypointType` values; the normalizer will not infer anatomy from the number or position of nodes.
 
 The edge-feature order is:
 
