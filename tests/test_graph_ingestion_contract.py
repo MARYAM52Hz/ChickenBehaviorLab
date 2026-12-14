@@ -62,6 +62,22 @@ def test_dataset_factory_accepts_declared_canonical_nine_channel_contract(tmp_pa
     assert samples[0].graph.edge_features.shape == (1, 4, 9)
 
 
+def test_dataset_factory_preserves_declared_keypoint_order(tmp_path):
+    nodes, edges, attrs = _arrays()
+    keypoint_order = ("beak", "head", "neck")
+    np.savez(
+        tmp_path / "sample.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+        keypoint_order=np.asarray(keypoint_order),
+    )
+
+    samples = DatasetFactory(_manifest(tmp_path, "sample.npz")).build()
+
+    assert samples[0].metadata["keypoint_order"] == keypoint_order
+
+
 def test_dataset_factory_rejects_declared_edge_feature_dimension_mismatch(tmp_path):
     nodes, edges, _ = _arrays()
     np.savez(
@@ -126,6 +142,19 @@ def test_graph_json_loader_validates_declared_combined_edge_contract(tmp_path):
 
     assert len(samples) == 1
     assert samples[0].graph.edge_feature_dimension == 9
+
+
+def test_graph_json_loader_preserves_declared_keypoint_order(tmp_path):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    keypoint_order = ("beak", "head", "neck")
+    payload["graph"]["keypoint_order"] = list(keypoint_order)
+    path = tmp_path / "keypoint-order.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    samples = GraphJsonLoader().load(path)
+
+    assert samples[0].metadata["keypoint_order"] == keypoint_order
 
 
 def test_graph_json_loader_rejects_noncanonical_declared_topology(tmp_path):
