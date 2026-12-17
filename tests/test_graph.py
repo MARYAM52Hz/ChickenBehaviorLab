@@ -166,3 +166,65 @@ def test_legacy_graph_rejects_non_finite_node_features():
     )
     with pytest.raises(ValueError, match="node_features must contain only finite"):
         graph.validate()
+
+
+def test_canonical_cbas_topology_builds_all_combined_edge_features():
+    from chicken_behavior_lab.core.enums.keypoints import KeypointType
+    from chicken_behavior_lab.skeleton.base import CBAS_SKELETON_CONNECTIONS
+
+    keypoints = tuple(KeypointType)
+    keypoint_to_index = {
+        keypoint: index for index, keypoint in enumerate(keypoints)
+    }
+    connections = [
+        (keypoint_to_index[source], keypoint_to_index[target])
+        for source, target in CBAS_SKELETON_CONNECTIONS
+    ]
+
+    assert len(keypoints) == 13
+    assert len(connections) == 12
+
+    features = np.zeros((4, len(keypoints), 7), dtype=np.float32)
+    node_indices = np.arange(len(keypoints), dtype=np.float32)
+    features[:, :, 0] = node_indices
+    features[:, :, 1] = 2.0 * node_indices
+    features[:, :, 2] = 3.0 * node_indices
+    features[:, :, 3] = 4.0 * node_indices
+    features[:, :, 4] = 5.0 * node_indices
+    features[:, :, 5] = 6.0 * node_indices
+    features[:, :, 6] = node_indices / 12.0
+
+    sequence = TemporalFeatureSequence(
+        features=features,
+        frame_mask=np.ones(4, dtype=bool),
+        keypoint_mask=np.ones((4, len(keypoints)), dtype=bool),
+        frame_ids=("0", "1", "2", "3"),
+    )
+    graph = SkeletonGraphBuilder(skeleton_connections=connections).build(sequence)
+
+    assert graph.edge_index.shape == (2, 24)
+    assert graph.edge_features.shape == (4, 24, 9)
+
+    expected_edges = []
+    for source, target in connections:
+        delta = float(target - source)
+        distance = float(np.sqrt(delta**2 + (2.0 * delta) ** 2))
+        source_confidence = source / 12.0
+        target_confidence = target / 12.0
+        forward = [
+            delta, 2.0 * delta, distance,
+            3.0 * delta, 4.0 * delta, 5.0 * delta, 6.0 * delta,
+            source_confidence, target_confidence,
+        ]
+        reverse = [
+            -delta, -2.0 * delta, distance,
+            -3.0 * delta, -4.0 * delta, -5.0 * delta, -6.0 * delta,
+            target_confidence, source_confidence,
+        ]
+        expected_edges.extend((forward, reverse))
+
+    expected = np.asarray(expected_edges, dtype=np.float32)
+    np.testing.assert_allclose(
+        graph.edge_features,
+        np.broadcast_to(expected, (4, 24, 9)),
+    )
