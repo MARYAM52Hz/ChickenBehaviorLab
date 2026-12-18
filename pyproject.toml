@@ -26,7 +26,7 @@ vision = [
     "Pillow>=9.0",
 ]
 learning = [
-    "torch>=2.2",
+    "torch>=2.2,<2.16",
     "torch-geometric>=2.5",
     "scikit-learn>=1.3",
 ]
