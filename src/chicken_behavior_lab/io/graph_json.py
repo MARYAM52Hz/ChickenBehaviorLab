@@ -144,6 +144,12 @@ class GraphJsonLoader:
                 f"{sorted(missing)}"
             )
 
+        raw_label = data["label"]
+        if isinstance(raw_label, bool) or not isinstance(raw_label, int):
+            raise TypeError(
+                "'label' must be a JSON integer; booleans are not accepted."
+            )
+
         graph_data = data["graph"]
 
         if not isinstance(
@@ -248,12 +254,6 @@ class GraphJsonLoader:
         if graph_data.get("keypoint_order") is not None:
             metadata["keypoint_order"] = tuple(
                 str(name) for name in graph_data["keypoint_order"]
-            )
-
-        raw_label = data["label"]
-        if isinstance(raw_label, bool) or not isinstance(raw_label, int):
-            raise TypeError(
-                "'label' must be a JSON integer; booleans are not accepted."
             )
 
         sample = GraphSample(
