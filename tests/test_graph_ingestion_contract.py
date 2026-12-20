@@ -435,13 +435,14 @@ def test_graph_json_loader_accepts_empty_declared_edge_set(tmp_path):
     assert samples[0].graph.edge_index.shape == (2, 0)
     assert samples[0].graph.edge_features.shape == (1, 0, 9)
 
+
 @pytest.mark.parametrize(
     "label",
     [1.8, 1.0, True, False, "1"],
     ids=["fractional", "integral-float", "true", "false", "numeric-string"],
 )
 def test_graph_json_loader_rejects_non_integer_labels(tmp_path, label):
-    nodes, edges, attrs = _arrays()
+    _, edges, attrs = _arrays()
     payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
     payload["label"] = label
     path = tmp_path / "invalid-label.json"
@@ -452,7 +453,7 @@ def test_graph_json_loader_rejects_non_integer_labels(tmp_path, label):
 
 
 def test_graph_json_loader_rejects_negative_integer_labels(tmp_path):
-    nodes, edges, attrs = _arrays()
+    _, edges, attrs = _arrays()
     payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
     payload["label"] = -1
     path = tmp_path / "negative-label.json"
