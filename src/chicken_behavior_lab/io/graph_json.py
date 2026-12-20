@@ -144,6 +144,10 @@ class GraphJsonLoader:
                 f"{sorted(missing)}"
             )
 
+        label = data["label"]
+        if type(label) is not int:
+            raise TypeError("'label' must be a JSON integer.")
+
         graph_data = data["graph"]
 
         if not isinstance(
@@ -252,7 +256,7 @@ class GraphJsonLoader:
 
         sample = GraphSample(
             graph=graph,
-            label=int(data["label"]),
+            label=label,
             behavior_id=str(
                 data["behavior_id"]
             ),
