@@ -7,6 +7,14 @@ The training-facing graph representation is a temporal skeleton graph with:
 - optional frame and node masks;
 - temporal edge attributes shaped `(T, E, D)`.
 
+## Sample label contract
+
+Each graph JSON sample must provide a top-level `label` as a non-negative
+JSON integer representing the training class index. Booleans, floating-point
+numbers (including values such as `1.0`), numeric strings, and null values
+are rejected rather than coerced. Negative integers are rejected by the
+`GraphSample` validator.
+
 ## Declaring the combined edge-feature contract
 
 New NPZ feature archives and graph JSON records may declare:

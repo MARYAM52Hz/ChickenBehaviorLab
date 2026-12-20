@@ -144,6 +144,12 @@ class GraphJsonLoader:
                 f"{sorted(missing)}"
             )
 
+        raw_label = data["label"]
+        if isinstance(raw_label, bool) or not isinstance(raw_label, int):
+            raise TypeError(
+                "'label' must be a JSON integer; booleans are not accepted."
+            )
+
         graph_data = data["graph"]
 
         if not isinstance(
@@ -252,7 +258,7 @@ class GraphJsonLoader:
 
         sample = GraphSample(
             graph=graph,
-            label=int(data["label"]),
+            label=raw_label,
             behavior_id=str(
                 data["behavior_id"]
             ),

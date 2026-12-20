@@ -434,3 +434,33 @@ def test_graph_json_loader_accepts_empty_declared_edge_set(tmp_path):
     assert len(samples) == 1
     assert samples[0].graph.edge_index.shape == (2, 0)
     assert samples[0].graph.edge_features.shape == (1, 0, 9)
+
+
+@pytest.mark.parametrize(
+    "invalid_label",
+    [1.8, 1.0, True, "1", None],
+    ids=["fractional-number", "integral-float", "boolean", "numeric-string", "null"],
+)
+def test_graph_json_loader_rejects_non_integer_labels(tmp_path, invalid_label):
+    _, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["label"] = invalid_label
+    path = tmp_path / "invalid-label.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(
+        TypeError,
+        match="'label' must be a JSON integer; booleans are not accepted",
+    ):
+        GraphJsonLoader().load(path)
+
+
+def test_graph_json_loader_rejects_negative_integer_labels(tmp_path):
+    _, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    payload["label"] = -1
+    path = tmp_path / "negative-label.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="label cannot be negative"):
+        GraphJsonLoader().load(path)
