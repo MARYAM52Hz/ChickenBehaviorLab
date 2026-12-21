@@ -56,6 +56,8 @@ def _graph_payload(sample: GraphSample) -> dict[str, Any]:
         "metadata": sample.metadata or {},
         "node_features": graph.node_features,
         "edge_index": graph.edge_index,
+        "frame_mask": getattr(graph, "frame_mask", None),
+        "node_mask": getattr(graph, "node_mask", None),
     }
 
     edge_features = getattr(graph, "edge_features", None)
