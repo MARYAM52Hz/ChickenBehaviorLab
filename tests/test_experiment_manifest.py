@@ -94,6 +94,33 @@ def test_fingerprint_changes_when_graph_features_change():
     assert fingerprint_samples([first]) != fingerprint_samples([second])
 
 
+@pytest.mark.parametrize(
+    ("mask_name", "mask_value"),
+    [
+        ("frame_mask", [True, False, True]),
+        (
+            "node_mask",
+            [
+                [True, True, True],
+                [True, False, True],
+                [True, True, True],
+            ],
+        ),
+    ],
+    ids=["frame-mask", "node-mask"],
+)
+def test_fingerprint_changes_when_temporal_masks_change(
+    mask_name: str,
+    mask_value: list,
+):
+    first = make_sample("sample_1", "feeding")
+    second = make_sample("sample_1", "feeding")
+
+    setattr(second.graph, mask_name, mask_value)
+
+    assert fingerprint_samples([first]) != fingerprint_samples([second])
+
+
 def test_manifest_round_trip(tmp_path):
     manifest = make_manifest()
 
