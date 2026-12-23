@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import time
 import traceback
@@ -634,6 +635,7 @@ class TemporalExperiment:
 
         self._prepared_data: TemporalExperimentData | None = None
         self._last_result: TemporalExperimentResult | None = None
+        self._experiment_identity: dict[str, Any] | None = None
 
     @property
     def prepared_data(self) -> TemporalExperimentData:
@@ -1104,6 +1106,7 @@ class TemporalExperiment:
             device=device,
             label_mapping=prepared.label_mapping,
             checkpoint_dir=str(checkpoint_dir),
+            experiment_identity=self._experiment_identity,
         )
 
         history = trainer.fit(
@@ -1135,7 +1138,11 @@ class TemporalExperiment:
                 "trainer/checkpoint configuration."
             )
 
-        trainer.load_checkpoint(path=str(candidate))
+        trainer.load_checkpoint(
+            path=str(candidate),
+            expected_experiment_identity=self._experiment_identity,
+            require_experiment_identity=self._experiment_identity is not None,
+        )
         checkpoint_path = str(candidate.resolve())
 
         # Evaluate only after restoring the selected checkpoint.
@@ -1413,7 +1420,21 @@ class TemporalExperiment:
                 experiment_name=experiment_name,
                 extra_metadata=extra_metadata,
             )
-            self.save_manifest(manifest, experiment_dir)
+            manifest_path = self.save_manifest(manifest, experiment_dir)
+            canonical_manifest = json.dumps(
+                manifest.to_dict(),
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+            self._experiment_identity = {
+                "schema_version": 1,
+                "run_id": experiment_dir.name,
+                "manifest_sha256": hashlib.sha256(canonical_manifest).hexdigest(),
+                "dataset_fingerprint": manifest.dataset_fingerprint,
+                "sample_id_fingerprint": manifest.sample_id_fingerprint,
+            }
 
             result = self.train_and_evaluate(data)
 
