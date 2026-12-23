@@ -20,6 +20,22 @@ _DEFAULT_FEATURE_NAMES = ("x", "y", "vx", "vy", "ax", "ay", "confidence")
 _LEGACY_XY_NAMES = ("x", "y")
 
 
+def _as_real_float32(values: np.ndarray, name: str) -> np.ndarray:
+    """Validate raw real numeric values before converting to float32."""
+    raw = np.asarray(values)
+    if not np.issubdtype(raw.dtype, np.number) or np.issubdtype(
+        raw.dtype, np.complexfloating
+    ):
+        raise TypeError(f"{name} must use a real numeric dtype.")
+    if not np.isfinite(raw).all():
+        raise ValueError(f"{name} must contain only finite values.")
+    with np.errstate(over="ignore", invalid="ignore"):
+        converted = raw.astype(np.float32, copy=False)
+    if not np.isfinite(converted).all():
+        raise ValueError(f"{name} contains values outside the float32 range.")
+    return converted
+
+
 def resolve_feature_names(feature_dim: int, feature_names: tuple[str, ...] | None) -> tuple[str, ...]:
     """Resolve named node channels while retaining legacy XY/7-channel inputs."""
     if feature_names is None:
@@ -52,7 +68,7 @@ def build_combined_edge_features(
     target confidence. Missing optional motion/confidence channels are zero.
     Edge validity is deliberately represented by a separate mask.
     """
-    nodes = np.asarray(node_features, dtype=np.float32)
+    nodes = _as_real_float32(node_features, "node_features")
     edges = np.asarray(edge_index, dtype=np.int64)
     if nodes.ndim not in (2, 3):
         raise ValueError("node_features must have shape (N,F) or (T,V,F).")
@@ -116,7 +132,7 @@ def validate_declared_edge_contract(
     edges = np.asarray(edge_index, dtype=np.int64)
     attributes = (
         None if edge_features is None
-        else np.asarray(edge_features, dtype=np.float32)
+        else _as_real_float32(edge_features, "edge_features")
     )
     if nodes.ndim != 3:
         raise ValueError("Declared combined edge contract requires node_features (T,V,F).")
@@ -210,7 +226,7 @@ def validate_edge_feature_array(
     num_edges: int,
 ) -> np.ndarray:
     """Validate temporal edge attributes, including legacy unnamed arrays."""
-    attributes = np.asarray(edge_features, dtype=np.float32)
+    attributes = _as_real_float32(edge_features, "edge_features")
     if attributes.ndim != 3 or attributes.shape[:2] != (temporal_length, num_edges):
         raise ValueError(
             "edge_features must have shape (T, E, D) matching node_features and edge_index."
@@ -224,7 +240,7 @@ def validate_edge_feature_array(
 
 def validate_node_feature_array(node_features: np.ndarray) -> np.ndarray:
     """Validate temporal node features before downstream graph construction."""
-    nodes = np.asarray(node_features, dtype=np.float32)
+    nodes = _as_real_float32(node_features, "node_features")
     if nodes.ndim != 3:
         raise ValueError("node_features must have shape (T, V, F).")
     if any(size == 0 for size in nodes.shape):
