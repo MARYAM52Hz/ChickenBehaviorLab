@@ -462,3 +462,39 @@ def test_graph_json_loader_rejects_negative_integer_labels(tmp_path):
     with pytest.raises(ValueError, match="label cannot be negative"):
         GraphJsonLoader().load(path)
 
+
+
+@pytest.mark.parametrize("field", ["node_features", "edge_attr"])
+def test_dataset_factory_rejects_complex_feature_arrays_before_float32_cast(
+    tmp_path, field
+):
+    nodes, edges, attrs = _arrays()
+    if field == "node_features":
+        nodes = nodes.astype(np.complex64)
+        nodes[0, 0, 0] = 1.0 + 2.0j
+    else:
+        attrs = attrs.astype(np.complex64)
+        attrs[0, 0, 0] = 1.0 + 2.0j
+    np.savez(
+        tmp_path / "complex.npz",
+        node_features=nodes,
+        edge_index=edges,
+        edge_attr=attrs,
+    )
+
+    with pytest.raises(TypeError, match="real numeric dtype"):
+        DatasetFactory(_manifest(tmp_path, "complex.npz")).build()
+
+
+@pytest.mark.parametrize("field", ["node_features", "edge_features"])
+def test_graph_json_loader_rejects_string_feature_values(tmp_path, field):
+    nodes, edges, attrs = _arrays()
+    payload = _graph_json_payload(edges, attrs, EDGE_FEATURE_NAMES)
+    target = nodes.tolist() if field == "node_features" else attrs.tolist()
+    target[0][0][0] = "1.25"
+    payload["graph"][field] = target
+    path = tmp_path / "string-feature.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="real numeric dtype"):
+        GraphJsonLoader().load(path)

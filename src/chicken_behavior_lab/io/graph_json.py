@@ -176,7 +176,7 @@ class GraphJsonLoader:
             )
 
         node_features = validate_node_feature_array(
-            np.asarray(graph_data["node_features"], dtype=np.float32)
+            np.asarray(graph_data["node_features"])
         )
 
         edge_index = validate_edge_index_input(graph_data["edge_index"])
@@ -188,7 +188,6 @@ class GraphJsonLoader:
         ) is not None:
             edge_features = np.asarray(
                 graph_data["edge_features"],
-                dtype=np.float32,
             )
             # JSON arrays with E=0 cannot encode the trailing feature
             # dimension; recover it from the declared channel names.
