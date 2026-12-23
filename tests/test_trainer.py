@@ -167,3 +167,51 @@ def test_trainer_does_not_commit_inferred_mapping_when_restore_fails(tmp_path, m
         raise AssertionError("Expected checkpoint restoration to fail.")
 
     assert trainer.label_mapping == {}
+
+
+def test_trainer_rejects_mismatched_experiment_identity(tmp_path) -> None:
+    model = TinyClassifier()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    saved_identity = {
+        "schema_version": 1,
+        "run_id": "run-a",
+        "manifest_sha256": "a" * 64,
+        "dataset_fingerprint": "b" * 64,
+        "sample_id_fingerprint": "c" * 64,
+    }
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        criterion=nn.CrossEntropyLoss(),
+        device="cpu",
+        checkpoint_dir=tmp_path,
+        experiment_identity=saved_identity,
+    )
+    trainer.checkpoint_manager.save(
+        model=model,
+        epoch=1,
+        experiment_identity=saved_identity,
+    )
+
+    mismatched_identity = {**saved_identity, "run_id": "run-b"}
+    try:
+        trainer.load_checkpoint(expected_experiment_identity=mismatched_identity)
+    except ValueError as exc:
+        assert "identity does not match" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched experiment identity to be rejected.")
+
+
+def test_trainer_can_load_legacy_checkpoint_without_identity_by_default(tmp_path) -> None:
+    model = TinyClassifier()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        criterion=nn.CrossEntropyLoss(),
+        device="cpu",
+        checkpoint_dir=tmp_path,
+    )
+    trainer.checkpoint_manager.save(model=model, epoch=2)
+
+    assert trainer.load_checkpoint() == 2
