@@ -116,6 +116,7 @@ class CheckpointManager:
             ),
         }
 
+        self._validate_checkpoint(checkpoint)
         torch.save(checkpoint, checkpoint_path)
 
         return checkpoint_path
@@ -309,6 +310,7 @@ def save_checkpoint(
     epoch: int = 0,
     best_metric: float | None = None,
     metadata: dict[str, Any] | None = None,
+    experiment_identity: dict[str, Any] | None = None,
 ) -> Path:
     """Save a checkpoint using the convenience API used by experiment scripts."""
     target = Path(path)
@@ -326,6 +328,7 @@ def save_checkpoint(
         training_config=training_config,
         best_metric=best_metric,
         metadata=metadata,
+        experiment_identity=experiment_identity,
     )
 
 
