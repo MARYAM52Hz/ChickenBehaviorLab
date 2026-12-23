@@ -1420,7 +1420,7 @@ class TemporalExperiment:
                 experiment_name=experiment_name,
                 extra_metadata=extra_metadata,
             )
-            manifest_path = self.save_manifest(manifest, experiment_dir)
+            self.save_manifest(manifest, experiment_dir)
             canonical_manifest = json.dumps(
                 manifest.to_dict(),
                 sort_keys=True,
