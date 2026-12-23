@@ -147,3 +147,37 @@ def test_load_checkpoint_function(
     )
 
     assert checkpoint["epoch"] == 1
+
+
+def test_checkpoint_persists_experiment_identity(tmp_path) -> None:
+    model = TinyModel()
+    manager = CheckpointManager(tmp_path)
+    identity = {
+        "schema_version": 1,
+        "run_id": "baseline_20261223T120000Z",
+        "manifest_sha256": "a" * 64,
+        "dataset_fingerprint": "b" * 64,
+        "sample_id_fingerprint": "c" * 64,
+    }
+
+    manager.save(model=model, epoch=1, experiment_identity=identity)
+
+    checkpoint = manager.load()
+    assert checkpoint["experiment_identity"] == identity
+
+
+def test_checkpoint_rejects_incomplete_experiment_identity(tmp_path) -> None:
+    model = TinyModel()
+    manager = CheckpointManager(tmp_path)
+
+    try:
+        manager.save(
+            model=model,
+            epoch=1,
+            experiment_identity={"schema_version": 1, "run_id": "run"},
+        )
+        manager.load()
+    except ValueError as exc:
+        assert "missing fields" in str(exc)
+    else:
+        raise AssertionError("Expected incomplete experiment identity to be rejected.")
