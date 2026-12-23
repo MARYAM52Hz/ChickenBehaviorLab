@@ -132,9 +132,9 @@ class DatasetFactory:
             missing = sorted(required - set(data.files))
             if missing:
                 raise ValueError(f"Feature file {feature_file} is missing fields: {missing}.")
-            node_features = np.asarray(data["node_features"], dtype=np.float32)
+            node_features = np.asarray(data["node_features"])
             edge_index = validate_edge_index_input(data["edge_index"])
-            edge_attr = np.asarray(data["edge_attr"], dtype=np.float32)
+            edge_attr = np.asarray(data["edge_attr"])
             frame_mask = np.asarray(data["frame_mask"]) if "frame_mask" in data else None
             node_mask = np.asarray(data["node_mask"]) if "node_mask" in data else None
             edge_feature_names = (
