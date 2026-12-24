@@ -22,6 +22,7 @@ def build_trainer(
     checkpoint_path: str | None = None,
     training_config: dict[str, Any] | None = None,
     scheduler: Any | None = None,
+    experiment_identity: dict[str, Any] | None = None,
 ) -> Trainer:
 
     return Trainer(
@@ -37,4 +38,5 @@ def build_trainer(
         checkpoint_path=checkpoint_path,
         training_config=training_config,
         scheduler=scheduler,
+        experiment_identity=experiment_identity,
     )

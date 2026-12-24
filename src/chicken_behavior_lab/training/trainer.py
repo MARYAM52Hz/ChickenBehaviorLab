@@ -41,6 +41,7 @@ class Trainer:
         scheduler: Any | None = None,
 
         checkpoint_manager: CheckpointManager | None = None,
+        experiment_identity: dict[str, Any] | None = None,
     ) -> None:
 
         self.model = model
@@ -84,6 +85,11 @@ class Trainer:
         self.model_config = model_config
         self.training_config = dict(
             training_config or {}
+        )
+        self.experiment_identity = (
+            dict(experiment_identity)
+            if experiment_identity is not None
+            else None
         )
 
         if scheduler is not None:
@@ -445,6 +451,7 @@ class Trainer:
                 "training_config": self.training_config,
                 "best_epoch": self.best_epoch,
             },
+            experiment_identity=self.experiment_identity,
         )
 
     def save_checkpoint(
@@ -473,6 +480,7 @@ class Trainer:
                 "training_config": self.training_config,
                 **(metadata or {}),
             },
+            experiment_identity=self.experiment_identity,
         )
 
     def load_checkpoint(
@@ -480,6 +488,8 @@ class Trainer:
         path: str | None = None,
         *,
         strict: bool = True,
+        expected_experiment_identity: dict[str, Any] | None = None,
+        require_experiment_identity: bool = False,
     ) -> int:
 
         if self.checkpoint_manager is None:
@@ -491,6 +501,22 @@ class Trainer:
             path=path,
             map_location=self.device,
         )
+
+        saved_identity = checkpoint.get("experiment_identity")
+        expected_identity = (
+            expected_experiment_identity
+            if expected_experiment_identity is not None
+            else self.experiment_identity
+        )
+        if require_experiment_identity and saved_identity is None:
+            raise ValueError(
+                "Checkpoint does not contain experiment identity metadata."
+            )
+        if expected_identity is not None and saved_identity != expected_identity:
+            raise ValueError(
+                "Checkpoint experiment identity does not match the expected "
+                "manifest/run identity."
+            )
 
         pending_label_mapping = None
 

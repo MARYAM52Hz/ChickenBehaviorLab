@@ -56,6 +56,7 @@ class CheckpointManager:
         val_metrics: dict[str, Any] | None = None,
         training_config: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
+        experiment_identity: dict[str, Any] | None = None,
         path: str | Path | None = None,
     ) -> Path:
         if epoch < 0:
@@ -108,8 +109,14 @@ class CheckpointManager:
             "train_metrics": dict(train_metrics or {}),
             "val_metrics": dict(val_metrics or {}),
             "metadata": dict(metadata or {}),
+            "experiment_identity": (
+                dict(experiment_identity)
+                if experiment_identity is not None
+                else None
+            ),
         }
 
+        self._validate_checkpoint(checkpoint)
         torch.save(checkpoint, checkpoint_path)
 
         return checkpoint_path
@@ -255,10 +262,40 @@ class CheckpointManager:
         if not isinstance(
             checkpoint["epoch"],
             int,
-        ):
+        ) or isinstance(checkpoint["epoch"], bool):
             raise TypeError(
                 "Checkpoint epoch must be an integer."
             )
+
+        identity = checkpoint.get("experiment_identity")
+        if identity is not None:
+            required_identity_fields = {
+                "schema_version",
+                "run_id",
+                "manifest_sha256",
+                "dataset_fingerprint",
+                "sample_id_fingerprint",
+            }
+            if not isinstance(identity, dict):
+                raise TypeError("experiment_identity must be a dictionary or None.")
+            missing_identity_fields = required_identity_fields.difference(identity)
+            if missing_identity_fields:
+                raise ValueError(
+                    "experiment_identity is missing fields: "
+                    f"{sorted(missing_identity_fields)}"
+                )
+            if (
+                isinstance(identity["schema_version"], bool)
+                or not isinstance(identity["schema_version"], int)
+                or identity["schema_version"] != 1
+            ):
+                raise ValueError("Unsupported experiment identity schema version.")
+            for field_name in required_identity_fields - {"schema_version"}:
+                value = identity[field_name]
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(
+                        f"experiment_identity.{field_name} must be a non-empty string."
+                    )
 
 
 def save_checkpoint(
@@ -273,6 +310,7 @@ def save_checkpoint(
     epoch: int = 0,
     best_metric: float | None = None,
     metadata: dict[str, Any] | None = None,
+    experiment_identity: dict[str, Any] | None = None,
 ) -> Path:
     """Save a checkpoint using the convenience API used by experiment scripts."""
     target = Path(path)
@@ -290,6 +328,7 @@ def save_checkpoint(
         training_config=training_config,
         best_metric=best_metric,
         metadata=metadata,
+        experiment_identity=experiment_identity,
     )
 
 
