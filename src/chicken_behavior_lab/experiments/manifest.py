@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import random
+import subprocess
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import torch
@@ -96,20 +100,108 @@ def fingerprint_sample_ids(
     return hashlib.sha256(encoded).hexdigest()
 
 
+_ENVIRONMENT_DISTRIBUTIONS = (
+    "chicken-behavior-lab",
+    "numpy",
+    "torch",
+    "torch-geometric",
+    "scikit-learn",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "opencv-python-headless",
+    "pillow",
+    "pyyaml",
+)
+
+
+def _collect_git_metadata() -> dict[str, Any]:
+    """Collect source revision metadata when the source checkout is available."""
+    repository_root = Path(__file__).resolve().parents[3]
+    revision: str | None = None
+    revision_source: str | None = None
+    dirty: bool | None = None
+
+    try:
+        revision_result = subprocess.run(
+            ["git", "-C", str(repository_root), "rev-parse", "HEAD"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if revision_result.returncode == 0:
+            revision = revision_result.stdout.strip() or None
+            revision_source = "git"
+            if revision is not None:
+                status_result = subprocess.run(
+                    [
+                        "git", "-C", str(repository_root),
+                        "status", "--porcelain",
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=2,
+                )
+                if status_result.returncode == 0:
+                    dirty = bool(status_result.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        # A wheel installation or restricted runtime may not contain Git.
+        pass
+
+    if revision is None:
+        revision = os.environ.get("GITHUB_SHA") or None
+        if revision is not None:
+            revision_source = "github_actions"
+
+    return {
+        "git_commit": revision,
+        "git_dirty": dirty,
+        "git_revision_source": revision_source,
+    }
+
+
+def _collect_distribution_versions() -> dict[str, str]:
+    """Return versions for known runtime distributions that are installed."""
+    versions: dict[str, str] = {}
+    for distribution in _ENVIRONMENT_DISTRIBUTIONS:
+        try:
+            versions[distribution] = importlib_metadata.version(distribution)
+        except importlib_metadata.PackageNotFoundError:
+            # Optional dependencies are not required in every installation.
+            continue
+    return versions
+
+
 def collect_environment() -> dict[str, Any]:
-    """Collect core runtime versions and hardware availability."""
+    """Collect runtime, dependency, source-control, and hardware metadata."""
+    cuda_available = bool(torch.cuda.is_available())
+    device_count = torch.cuda.device_count() if cuda_available else 0
+    gpu_names: list[str] = []
+    if cuda_available:
+        try:
+            gpu_names = [
+                torch.cuda.get_device_name(index)
+                for index in range(device_count)
+            ]
+        except (RuntimeError, AssertionError):
+            # Keep environment collection best-effort on restricted drivers.
+            gpu_names = []
+
     return {
         "python_version": platform.python_version(),
         "python_implementation": platform.python_implementation(),
         "platform": platform.platform(),
+        "machine": platform.machine(),
+        "processor": platform.processor() or None,
         "torch_version": str(torch.__version__),
-        "cuda_available": bool(torch.cuda.is_available()),
+        "cuda_available": cuda_available,
         "cuda_version": torch.version.cuda,
-        "device_count": (
-            torch.cuda.device_count()
-            if torch.cuda.is_available()
-            else 0
-        ),
+        "device_count": device_count,
+        "gpu_names": gpu_names,
+        "installed_packages": _collect_distribution_versions(),
+        **_collect_git_metadata(),
     }
 
 
