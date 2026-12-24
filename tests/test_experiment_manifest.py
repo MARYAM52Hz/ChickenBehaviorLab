@@ -292,3 +292,27 @@ def test_collect_environment_tolerates_unavailable_cuda_driver(monkeypatch):
     assert environment["cuda_available"] is True
     assert environment["device_count"] == 0
     assert environment["gpu_names"] == []
+
+
+
+def test_collect_git_metadata_records_clean_worktree(monkeypatch):
+    responses = iter(
+        [
+            SimpleNamespace(returncode=0, stdout="clean-sha\\n"),
+            SimpleNamespace(returncode=0, stdout=""),
+        ]
+    )
+    monkeypatch.setattr(
+        manifest_module.subprocess,
+        "run",
+        lambda *args, **kwargs: next(responses),
+    )
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+
+    metadata = manifest_module._collect_git_metadata()
+
+    assert metadata == {
+        "git_commit": "clean-sha",
+        "git_dirty": False,
+        "git_revision_source": "git",
+    }
