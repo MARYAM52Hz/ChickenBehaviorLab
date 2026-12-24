@@ -1510,3 +1510,7 @@ class TemporalExperiment:
                 pass
 
             raise
+        finally:
+            # Experiment identity is scoped to this managed run. Do not let a
+            # later standalone train_and_evaluate() call inherit stale lineage.
+            self._experiment_identity = None
