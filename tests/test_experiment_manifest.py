@@ -298,7 +298,7 @@ def test_collect_environment_tolerates_unavailable_cuda_driver(monkeypatch):
 def test_collect_git_metadata_records_clean_worktree(monkeypatch):
     responses = iter(
         [
-            SimpleNamespace(returncode=0, stdout="clean-sha\\n"),
+            SimpleNamespace(returncode=0, stdout="clean-sha\n"),
             SimpleNamespace(returncode=0, stdout=""),
         ]
     )
