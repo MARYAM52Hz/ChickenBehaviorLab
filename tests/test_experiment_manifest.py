@@ -264,3 +264,31 @@ def test_collect_git_metadata_falls_back_to_github_sha(monkeypatch):
         "git_dirty": None,
         "git_revision_source": "github_actions",
     }
+
+
+
+def test_collect_environment_tolerates_unavailable_cuda_driver(monkeypatch):
+    def unavailable_device_count():
+        raise RuntimeError("CUDA driver unavailable")
+
+    monkeypatch.setattr(manifest_module.torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(
+        manifest_module.torch.cuda,
+        "device_count",
+        unavailable_device_count,
+    )
+    monkeypatch.setattr(
+        manifest_module,
+        "_collect_git_metadata",
+        lambda: {
+            "git_commit": None,
+            "git_dirty": None,
+            "git_revision_source": None,
+        },
+    )
+
+    environment = manifest_module.collect_environment()
+
+    assert environment["cuda_available"] is True
+    assert environment["device_count"] == 0
+    assert environment["gpu_names"] == []
