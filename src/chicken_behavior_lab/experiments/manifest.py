@@ -177,16 +177,18 @@ def _collect_distribution_versions() -> dict[str, str]:
 def collect_environment() -> dict[str, Any]:
     """Collect runtime, dependency, source-control, and hardware metadata."""
     cuda_available = bool(torch.cuda.is_available())
-    device_count = torch.cuda.device_count() if cuda_available else 0
+    device_count = 0
     gpu_names: list[str] = []
     if cuda_available:
         try:
+            device_count = torch.cuda.device_count()
             gpu_names = [
                 torch.cuda.get_device_name(index)
                 for index in range(device_count)
             ]
         except (RuntimeError, AssertionError):
             # Keep environment collection best-effort on restricted drivers.
+            device_count = 0
             gpu_names = []
 
     return {
