@@ -14,7 +14,7 @@ from chicken_behavior_lab.experiments.temporal_experiment import (
     TemporalExperimentConfig,
 )
 from chicken_behavior_lab.io.manifest_io import ExperimentManifestIO
-from chicken_behavior_lab.training.checkpoint import CheckpointManager
+from chicken_behavior_lab.training.trainer import Trainer
 
 
 class _FakeWriter:
@@ -100,18 +100,23 @@ def test_run_and_save_clears_identity_and_binds_checkpoint_to_manifest(
     monkeypatch,
 ) -> None:
     experiment, manifest = _make_experiment(tmp_path, monkeypatch)
-    checkpoint_manager = CheckpointManager(tmp_path / "captured-checkpoints")
     captured_identity: dict[str, object] = {}
+    captured_trainer: Trainer | None = None
 
     def fake_train_and_evaluate(data):
+        nonlocal captured_trainer
         identity = experiment._experiment_identity
         assert identity is not None
         captured_identity.update(identity)
-        checkpoint_manager.save(
+        captured_trainer = Trainer(
             model=experiment.model,
-            epoch=1,
+            optimizer=torch.optim.SGD(experiment.model.parameters(), lr=1e-3),
+            criterion=torch.nn.CrossEntropyLoss(),
+            device="cpu",
+            checkpoint_dir=tmp_path / "captured-checkpoints",
             experiment_identity=identity,
         )
+        captured_trainer.save_checkpoint(epoch=1)
         return _result()
 
     monkeypatch.setattr(experiment, "train_and_evaluate", fake_train_and_evaluate)
@@ -128,7 +133,8 @@ def test_run_and_save_clears_identity_and_binds_checkpoint_to_manifest(
         ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
-    checkpoint_identity = checkpoint_manager.load()["experiment_identity"]
+    assert captured_trainer is not None
+    checkpoint_identity = captured_trainer.checkpoint_manager.load()["experiment_identity"]
 
     assert captured_identity["run_id"] == run_dir.name
     assert captured_identity["manifest_sha256"] == hashlib.sha256(canonical_manifest).hexdigest()
