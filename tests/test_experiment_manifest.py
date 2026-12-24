@@ -209,7 +209,11 @@ def test_collect_environment_records_runtime_and_package_provenance(monkeypatch)
             "git_revision_source": "git",
         },
     )
-    monkeypatch.setattr(manifest_module.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(
+        manifest_module.torch.cuda,
+        "is_available",
+        lambda: False,
+    )
 
     environment = manifest_module.collect_environment()
 
@@ -226,8 +230,8 @@ def test_collect_environment_records_runtime_and_package_provenance(monkeypatch)
 def test_collect_git_metadata_records_revision_and_dirty_state(monkeypatch):
     responses = iter(
         [
-            SimpleNamespace(returncode=0, stdout="abc123\\n"),
-            SimpleNamespace(returncode=0, stdout=" M tracked.py\\n"),
+            SimpleNamespace(returncode=0, stdout="abc123\n"),
+            SimpleNamespace(returncode=0, stdout=" M tracked.py\n"),
         ]
     )
     monkeypatch.setattr(
