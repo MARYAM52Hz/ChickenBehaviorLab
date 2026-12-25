@@ -1,7 +1,10 @@
 
 import json
+from types import SimpleNamespace
 
 import pytest
+
+from chicken_behavior_lab.experiments import manifest as manifest_module
 
 from chicken_behavior_lab.dataset.sample import GraphSample
 from chicken_behavior_lab.graph.graph import TemporalSkeletonGraph
@@ -181,3 +184,135 @@ def test_manifest_rejects_duplicate_label_indices():
 
     with pytest.raises(ValueError, match="unique"):
         manifest.validate()
+
+
+
+def test_collect_environment_records_runtime_and_package_provenance(monkeypatch):
+    def fake_version(distribution: str) -> str:
+        if distribution == "torch-geometric":
+            raise manifest_module.importlib_metadata.PackageNotFoundError(
+                distribution
+            )
+        return "9.8.7"
+
+    monkeypatch.setattr(
+        manifest_module.importlib_metadata,
+        "version",
+        fake_version,
+    )
+    monkeypatch.setattr(
+        manifest_module,
+        "_collect_git_metadata",
+        lambda: {
+            "git_commit": "abc123",
+            "git_dirty": False,
+            "git_revision_source": "git",
+        },
+    )
+    monkeypatch.setattr(
+        manifest_module.torch.cuda,
+        "is_available",
+        lambda: False,
+    )
+
+    environment = manifest_module.collect_environment()
+
+    assert environment["python_version"]
+    assert environment["machine"]
+    assert environment["installed_packages"]["numpy"] == "9.8.7"
+    assert "torch-geometric" not in environment["installed_packages"]
+    assert environment["git_commit"] == "abc123"
+    assert environment["git_dirty"] is False
+    assert environment["cuda_available"] is False
+    assert environment["gpu_names"] == []
+
+
+def test_collect_git_metadata_records_revision_and_dirty_state(monkeypatch):
+    responses = iter(
+        [
+            SimpleNamespace(returncode=0, stdout="abc123\n"),
+            SimpleNamespace(returncode=0, stdout=" M tracked.py\n"),
+        ]
+    )
+    monkeypatch.setattr(
+        manifest_module.subprocess,
+        "run",
+        lambda *args, **kwargs: next(responses),
+    )
+    monkeypatch.setenv("GITHUB_SHA", "ignored-ci-sha")
+
+    metadata = manifest_module._collect_git_metadata()
+
+    assert metadata == {
+        "git_commit": "abc123",
+        "git_dirty": True,
+        "git_revision_source": "git",
+    }
+
+
+def test_collect_git_metadata_falls_back_to_github_sha(monkeypatch):
+    def unavailable_git(*args, **kwargs):
+        raise FileNotFoundError("git executable unavailable")
+
+    monkeypatch.setattr(manifest_module.subprocess, "run", unavailable_git)
+    monkeypatch.setenv("GITHUB_SHA", "ci-commit-sha")
+
+    metadata = manifest_module._collect_git_metadata()
+
+    assert metadata == {
+        "git_commit": "ci-commit-sha",
+        "git_dirty": None,
+        "git_revision_source": "github_actions",
+    }
+
+
+
+def test_collect_environment_tolerates_unavailable_cuda_driver(monkeypatch):
+    def unavailable_device_count():
+        raise RuntimeError("CUDA driver unavailable")
+
+    monkeypatch.setattr(manifest_module.torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(
+        manifest_module.torch.cuda,
+        "device_count",
+        unavailable_device_count,
+    )
+    monkeypatch.setattr(
+        manifest_module,
+        "_collect_git_metadata",
+        lambda: {
+            "git_commit": None,
+            "git_dirty": None,
+            "git_revision_source": None,
+        },
+    )
+
+    environment = manifest_module.collect_environment()
+
+    assert environment["cuda_available"] is True
+    assert environment["device_count"] == 0
+    assert environment["gpu_names"] == []
+
+
+
+def test_collect_git_metadata_records_clean_worktree(monkeypatch):
+    responses = iter(
+        [
+            SimpleNamespace(returncode=0, stdout="clean-sha\n"),
+            SimpleNamespace(returncode=0, stdout=""),
+        ]
+    )
+    monkeypatch.setattr(
+        manifest_module.subprocess,
+        "run",
+        lambda *args, **kwargs: next(responses),
+    )
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+
+    metadata = manifest_module._collect_git_metadata()
+
+    assert metadata == {
+        "git_commit": "clean-sha",
+        "git_dirty": False,
+        "git_revision_source": "git",
+    }
