@@ -189,10 +189,22 @@ def test_manifest_records_independent_split_and_training_seeds():
         training_seed=31,
     )
 
-    assert changed_split.reproducibility["split_seed"] != manifest.reproducibility["split_seed"]
-    assert changed_split.reproducibility["training_seed"] == manifest.reproducibility["training_seed"]
-    assert changed_training.reproducibility["split_seed"] == manifest.reproducibility["split_seed"]
-    assert changed_training.reproducibility["training_seed"] != manifest.reproducibility["training_seed"]
+    assert (
+        changed_split.reproducibility["split_seed"]
+        != manifest.reproducibility["split_seed"]
+    )
+    assert (
+        changed_split.reproducibility["training_seed"]
+        == manifest.reproducibility["training_seed"]
+    )
+    assert (
+        changed_training.reproducibility["split_seed"]
+        == manifest.reproducibility["split_seed"]
+    )
+    assert (
+        changed_training.reproducibility["training_seed"]
+        != manifest.reproducibility["training_seed"]
+    )
 
 
 def test_manifest_loads_legacy_reproducibility_payload():
