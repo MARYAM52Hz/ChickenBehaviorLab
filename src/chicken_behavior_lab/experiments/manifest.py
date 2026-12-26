@@ -337,10 +337,16 @@ class ExperimentManifest:
         test_samples: Sequence[GraphSample],
         split_diagnostics: Mapping[str, Any],
         split_group_ids: Mapping[str, Sequence[str]] | None = None,
-        seed: int = 42,
+        seed: int | None = None,
+        split_seed: int | None = None,
+        training_seed: int | None = None,
         extra_metadata: Mapping[str, Any] | None = None,
     ) -> "ExperimentManifest":
-        """Build a manifest from the prepared experiment state."""
+        """Build a manifest from prepared state.
+
+        The legacy seed argument aliases training_seed. split_seed is optional
+        because older callers and manifests may not record it.
+        """
         splits = {
             "train": list(train_samples),
             "validation": list(validation_samples),
@@ -402,7 +408,22 @@ class ExperimentManifest:
             },
             split_group_ids=normalized_group_ids,
             reproducibility={
-                "seed": int(seed),
+                # Keep the historical key as an alias for the training seed.
+                "seed": int(
+                    training_seed
+                    if training_seed is not None
+                    else (seed if seed is not None else 42)
+                ),
+                "training_seed": int(
+                    training_seed
+                    if training_seed is not None
+                    else (seed if seed is not None else 42)
+                ),
+                **(
+                    {"split_seed": int(split_seed)}
+                    if split_seed is not None
+                    else {}
+                ),
                 "python_random_seeded": True,
                 "torch_seeded": True,
                 "cuda_seeded_if_available": True,
