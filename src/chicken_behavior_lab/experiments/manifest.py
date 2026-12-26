@@ -387,6 +387,21 @@ class ExperimentManifest:
             for name in ("train", "validation", "test")
         }
 
+        if (
+            seed is not None
+            and training_seed is not None
+            and int(seed) != int(training_seed)
+        ):
+            raise ValueError(
+                "seed is a legacy alias for training_seed; provide matching values."
+            )
+
+        effective_training_seed = int(
+            training_seed
+            if training_seed is not None
+            else (seed if seed is not None else 42)
+        )
+
         manifest = cls(
             experiment_name=experiment_name,
             created_at_utc=datetime.now(timezone.utc).isoformat(),
@@ -409,16 +424,8 @@ class ExperimentManifest:
             split_group_ids=normalized_group_ids,
             reproducibility={
                 # Keep the historical key as an alias for the training seed.
-                "seed": int(
-                    training_seed
-                    if training_seed is not None
-                    else (seed if seed is not None else 42)
-                ),
-                "training_seed": int(
-                    training_seed
-                    if training_seed is not None
-                    else (seed if seed is not None else 42)
-                ),
+                "seed": effective_training_seed,
+                "training_seed": effective_training_seed,
                 **(
                     {"split_seed": int(split_seed)}
                     if split_seed is not None
