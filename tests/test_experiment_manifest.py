@@ -44,7 +44,12 @@ def make_sample(
     )
 
 
-def make_manifest() -> ExperimentManifest:
+def make_manifest(
+    *,
+    seed: int | None = 42,
+    split_seed: int | None = None,
+    training_seed: int | None = None,
+) -> ExperimentManifest:
     train = [
         make_sample("train_1", "feeding"),
         make_sample("train_2", "walking"),
@@ -75,7 +80,9 @@ def make_manifest() -> ExperimentManifest:
             "validation": ["video_validation_1"],
             "test": ["video_test_1"],
         },
-        seed=42,
+        seed=seed,
+        split_seed=split_seed,
+        training_seed=training_seed,
     )
 
 
@@ -157,6 +164,61 @@ def test_manifest_json_is_valid(tmp_path):
 
     assert payload["schema_version"] == 1
     assert payload["reproducibility"]["seed"] == 42
+
+
+def test_manifest_records_independent_split_and_training_seeds():
+    manifest = make_manifest(
+        seed=None,
+        split_seed=13,
+        training_seed=29,
+    )
+
+    assert manifest.schema_version == 1
+    assert manifest.reproducibility["split_seed"] == 13
+    assert manifest.reproducibility["training_seed"] == 29
+    assert manifest.reproducibility["seed"] == 29
+
+    changed_split = make_manifest(
+        seed=None,
+        split_seed=17,
+        training_seed=29,
+    )
+    changed_training = make_manifest(
+        seed=None,
+        split_seed=13,
+        training_seed=31,
+    )
+
+    assert (
+        changed_split.reproducibility["split_seed"]
+        != manifest.reproducibility["split_seed"]
+    )
+    assert (
+        changed_split.reproducibility["training_seed"]
+        == manifest.reproducibility["training_seed"]
+    )
+    assert (
+        changed_training.reproducibility["split_seed"]
+        == manifest.reproducibility["split_seed"]
+    )
+    assert (
+        changed_training.reproducibility["training_seed"]
+        != manifest.reproducibility["training_seed"]
+    )
+
+
+def test_manifest_loads_legacy_reproducibility_payload():
+    manifest = make_manifest()
+    payload = manifest.to_dict()
+    payload["reproducibility"].pop("training_seed", None)
+    payload["reproducibility"].pop("split_seed", None)
+
+    loaded = ExperimentManifest.from_dict(payload)
+
+    assert loaded.schema_version == 1
+    assert loaded.reproducibility["seed"] == 42
+    assert "training_seed" not in loaded.reproducibility
+    assert "split_seed" not in loaded.reproducibility
 
 
 def test_manifest_rejects_overlapping_sample_ids():
