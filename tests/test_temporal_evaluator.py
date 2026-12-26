@@ -197,6 +197,34 @@ def test_temporal_evaluator_label_names() -> None:
 
     assert result.metrics["labels"] == [0, 1, 2]
     assert result.metrics["macro_f1"] == 2 / 9
+    assert result.metrics["support_per_class"] == [1, 1, 0]
+    assert result.metrics["missing_true_classes"] == [2]
+    assert result.metrics["per_class"] == [
+        {
+            "class_index": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 2 / 3,
+            "support": 1,
+            "class_name": "feeding",
+        },
+        {
+            "class_index": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1,
+            "class_name": "walking",
+        },
+        {
+            "class_index": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0,
+            "class_name": "standing",
+        },
+    ]
 
 
 
