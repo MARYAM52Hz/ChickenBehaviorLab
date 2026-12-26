@@ -8,6 +8,7 @@ from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     f1_score,
+    precision_recall_fscore_support,
     precision_score,
     recall_score,
 )
@@ -293,6 +294,35 @@ class TemporalEvaluator:
                 f"missing from the configured label mapping: {sorted(unknown_labels)}"
             )
 
+        per_class_precision, per_class_recall, per_class_f1, per_class_support = (
+            precision_recall_fscore_support(
+                y_true,
+                y_pred,
+                labels=labels,
+                average=None,
+                zero_division=0,
+            )
+        )
+
+        per_class: list[dict[str, Any]] = []
+        for position, class_index in enumerate(labels):
+            item: dict[str, Any] = {
+                "class_index": int(class_index),
+                "precision": float(per_class_precision[position]),
+                "recall": float(per_class_recall[position]),
+                "f1": float(per_class_f1[position]),
+                "support": int(per_class_support[position]),
+            }
+            if self.index_to_label:
+                item["class_name"] = self.index_to_label[class_index]
+            per_class.append(item)
+
+        missing_true_classes = [
+            int(labels[position])
+            for position, support in enumerate(per_class_support)
+            if int(support) == 0
+        ]
+
         metrics: dict[str, Any] = {
             "accuracy": float(
                 accuracy_score(
@@ -343,6 +373,11 @@ class TemporalEvaluator:
             ).tolist(),
             "labels": labels,
             "num_samples": len(y_true),
+            "per_class": per_class,
+            "support_per_class": [
+                int(value) for value in per_class_support
+            ],
+            "missing_true_classes": missing_true_classes,
         }
 
         if self.index_to_label:
