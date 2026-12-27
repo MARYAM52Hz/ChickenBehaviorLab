@@ -200,7 +200,7 @@ def test_temporal_evaluator_label_names() -> None:
 
 
 
-def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
+def test_temporal_evaluator_rejects_output_classes_missing_from_mapping() -> None:
     class UnknownClassModel(torch.nn.Module):
         def forward(self, batch: TemporalBatch) -> torch.Tensor:
             logits = torch.zeros(batch.batch_size, 3, device=batch.x.device)
@@ -220,9 +220,9 @@ def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
     try:
         evaluator.evaluate(DummyLoader())
     except ValueError as exc:
-        assert "missing from the configured label mapping" in str(exc)
+        assert "class dimension must match" in str(exc)
     else:
-        raise AssertionError("Expected unknown predicted class to be rejected.")
+        raise AssertionError("Expected output classes missing from the mapping to be rejected.")
 
 
 
