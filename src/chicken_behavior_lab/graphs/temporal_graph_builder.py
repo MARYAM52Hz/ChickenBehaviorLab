@@ -12,7 +12,8 @@ class TemporalSkeletonGraphBuilder:
     """Convert a TemporalFeatureSequence into a canonical temporal skeleton graph."""
 
     def __init__(self, edge_index: np.ndarray) -> None:
-        self.edge_index = np.asarray(edge_index, dtype=np.int64)
+        # Preserve the input dtype; canonicalize_edge_index validates it before casting.
+        self.edge_index = np.asarray(edge_index)
         self.edge_feature_builder = EdgeFeatureBuilder()
 
     def build(self, sequence: TemporalFeatureSequence) -> TemporalSkeletonGraph:
