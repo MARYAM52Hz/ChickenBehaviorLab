@@ -20,7 +20,8 @@ class SpatioTemporalGraphBuilder:
         skeleton_edge_index: np.ndarray,
         bidirectional_temporal_edges: bool = True,
     ) -> None:
-        self.skeleton_edge_index = np.asarray(skeleton_edge_index, dtype=np.int64)
+        # Preserve the input dtype; SpatialEdgeExpander validates before casting.
+        self.skeleton_edge_index = np.asarray(skeleton_edge_index)
         self.spatial_edge_expander = SpatialEdgeExpander()
         self.temporal_edge_builder = TemporalEdgeBuilder(
             bidirectional=bidirectional_temporal_edges
