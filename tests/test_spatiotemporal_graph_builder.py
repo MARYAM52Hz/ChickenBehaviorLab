@@ -86,3 +86,19 @@ def test_both_graph_representations_share_spatial_topology_and_edge_features():
         flattened_graph.edge_features[:temporal_graph.num_edges],
         temporal_graph.edge_features[0],
     )
+
+
+def test_spatiotemporal_builder_rejects_float_spatial_edges_before_cast():
+    builder = SpatioTemporalGraphBuilder(
+        np.array([[0.0], [1.5]], dtype=np.float64)
+    )
+    with np.testing.assert_raises_regex(TypeError, "integer dtype"):
+        builder.build(create_sequence())
+
+
+def test_spatiotemporal_builder_rejects_boolean_spatial_edges():
+    builder = SpatioTemporalGraphBuilder(
+        np.array([[False], [True]], dtype=bool)
+    )
+    with np.testing.assert_raises_regex(TypeError, "integer dtype"):
+        builder.build(create_sequence())

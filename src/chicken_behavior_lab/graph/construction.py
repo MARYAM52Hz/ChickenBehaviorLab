@@ -32,7 +32,7 @@ class SkeletonGraphBuilder:
 
     def build_edge_index(self) -> np.ndarray:
         """Convert canonical connections into validated directed edge_index."""
-        raw_edges = np.asarray(self.skeleton_connections, dtype=np.int64).T
+        raw_edges = np.asarray(self.skeleton_connections).T
         return canonicalize_edge_index(
             raw_edges,
             bidirectional=not self.directed,
