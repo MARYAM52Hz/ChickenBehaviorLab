@@ -337,10 +337,16 @@ class ExperimentManifest:
         test_samples: Sequence[GraphSample],
         split_diagnostics: Mapping[str, Any],
         split_group_ids: Mapping[str, Sequence[str]] | None = None,
-        seed: int = 42,
+        seed: int | None = None,
+        split_seed: int | None = None,
+        training_seed: int | None = None,
         extra_metadata: Mapping[str, Any] | None = None,
     ) -> "ExperimentManifest":
-        """Build a manifest from the prepared experiment state."""
+        """Build a manifest from prepared state.
+
+        The legacy seed argument aliases training_seed. split_seed is optional
+        because older callers and manifests may not record it.
+        """
         splits = {
             "train": list(train_samples),
             "validation": list(validation_samples),
@@ -381,6 +387,21 @@ class ExperimentManifest:
             for name in ("train", "validation", "test")
         }
 
+        if (
+            seed is not None
+            and training_seed is not None
+            and int(seed) != int(training_seed)
+        ):
+            raise ValueError(
+                "seed is a legacy alias for training_seed; provide matching values."
+            )
+
+        effective_training_seed = int(
+            training_seed
+            if training_seed is not None
+            else (seed if seed is not None else 42)
+        )
+
         manifest = cls(
             experiment_name=experiment_name,
             created_at_utc=datetime.now(timezone.utc).isoformat(),
@@ -402,7 +423,14 @@ class ExperimentManifest:
             },
             split_group_ids=normalized_group_ids,
             reproducibility={
-                "seed": int(seed),
+                # Keep the historical key as an alias for the training seed.
+                "seed": effective_training_seed,
+                "training_seed": effective_training_seed,
+                **(
+                    {"split_seed": int(split_seed)}
+                    if split_seed is not None
+                    else {}
+                ),
                 "python_random_seeded": True,
                 "torch_seeded": True,
                 "cuda_seeded_if_available": True,

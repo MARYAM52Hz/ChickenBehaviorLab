@@ -78,6 +78,7 @@ def test_temporal_experiment_end_to_end(tmp_path: Path) -> None:
         test_ratio=0.11,
         group_key="video_id",
         split_seed=42,
+        training_seed=29,
         batch_size=2,
         num_workers=0,
         epochs=1,
@@ -119,6 +120,10 @@ def test_temporal_experiment_end_to_end(tmp_path: Path) -> None:
     model = build_temporal_model(model_config=model_config, num_classes=experiment.num_classes)
     experiment.model_config = model_config
     experiment.build_model(model=model)
+    manifest = experiment.create_manifest("independent-seed-smoke")
+    assert manifest.reproducibility["split_seed"] == 42
+    assert manifest.reproducibility["training_seed"] == 29
+    assert manifest.reproducibility["seed"] == 29
     result = experiment.train_and_evaluate(data=data)
 
     assert result.history

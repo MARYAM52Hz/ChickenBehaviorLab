@@ -1248,7 +1248,8 @@ class TemporalExperiment:
                 data.split_diagnostics.to_dict()
             ),
             split_group_ids=split_group_ids,
-            seed=self.config.training_seed,
+            split_seed=self.config.split_seed,
+            training_seed=self.config.training_seed,
             extra_metadata=_to_serializable({
                 **dict(extra_metadata or {}),
                 "motion_normalization": data.normalization_metadata,

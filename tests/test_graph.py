@@ -228,3 +228,45 @@ def test_canonical_cbas_topology_builds_all_combined_edge_features():
         graph.edge_features,
         np.broadcast_to(expected, (4, 24, 9)),
     )
+
+
+def test_canonicalize_edge_index_rejects_non_integer_dtypes():
+    import pytest
+    from chicken_behavior_lab.skeleton.topology import canonicalize_edge_index
+
+    invalid_inputs = (
+        np.asarray([[0.0], [1.0]], dtype=np.float64),
+        np.asarray([[0], [1]], dtype=bool),
+        np.asarray([[0], [1]], dtype=np.complex64),
+        np.asarray([["0"], ["1"]], dtype=str),
+    )
+    for edge_index in invalid_inputs:
+        with pytest.raises(TypeError, match="integer dtype"):
+            canonicalize_edge_index(edge_index)
+
+
+def test_canonicalize_edge_index_rejects_unsigned_values_outside_int64():
+    import pytest
+    from chicken_behavior_lab.skeleton.topology import canonicalize_edge_index
+
+    edge_index = np.asarray([[2**63], [0]], dtype=np.uint64)
+    with pytest.raises(ValueError, match="fit in int64"):
+        canonicalize_edge_index(edge_index)
+
+
+def test_canonicalize_edge_index_accepts_int32_and_preserves_canonical_order():
+    from chicken_behavior_lab.skeleton.topology import canonicalize_edge_index
+
+    edge_index = np.asarray([[0, 1], [1, 2]], dtype=np.int32)
+    result = canonicalize_edge_index(edge_index, num_keypoints=3)
+    expected = np.asarray([[0, 1, 1, 2], [1, 0, 2, 1]], dtype=np.int64)
+    assert result.dtype == np.int64
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_skeleton_graph_builder_rejects_float_connections_before_cast():
+    import pytest
+
+    builder = SkeletonGraphBuilder([(0.0, 1.5)])
+    with pytest.raises(TypeError, match="integer dtype"):
+        builder.build_edge_index()
