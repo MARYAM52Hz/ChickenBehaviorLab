@@ -71,3 +71,27 @@ def test_temporal_graph_builder_rejects_out_of_range_keypoint_indices():
     invalid_edges = np.array([[0], [3]], dtype=np.int64)
     with np.testing.assert_raises_regex(ValueError, "outside the keypoint range"):
         TemporalSkeletonGraphBuilder(invalid_edges).build(sequence)
+
+
+def test_temporal_graph_builder_rejects_float_edge_indices_before_cast():
+    sequence = TemporalFeatureSequence(
+        features=np.zeros((1, 3, 2), dtype=np.float32),
+        frame_mask=np.array([True]),
+        keypoint_mask=np.ones((1, 3), dtype=bool),
+        frame_ids=("1",),
+    )
+    invalid_edges = np.array([[0.0], [1.5]], dtype=np.float64)
+    with np.testing.assert_raises_regex(TypeError, "integer dtype"):
+        TemporalSkeletonGraphBuilder(invalid_edges).build(sequence)
+
+
+def test_temporal_graph_builder_rejects_boolean_edge_indices():
+    sequence = TemporalFeatureSequence(
+        features=np.zeros((1, 3, 2), dtype=np.float32),
+        frame_mask=np.array([True]),
+        keypoint_mask=np.ones((1, 3), dtype=bool),
+        frame_ids=("1",),
+    )
+    invalid_edges = np.array([[False], [True]], dtype=bool)
+    with np.testing.assert_raises_regex(TypeError, "integer dtype"):
+        TemporalSkeletonGraphBuilder(invalid_edges).build(sequence)
