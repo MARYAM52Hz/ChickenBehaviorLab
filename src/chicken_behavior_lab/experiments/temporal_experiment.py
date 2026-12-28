@@ -1450,6 +1450,10 @@ class TemporalExperiment:
             # Keep the error artifact semantically precise: all predictions
             # belong in the complete prediction file, while this file contains
             # only records whose predicted class differs from the true class.
+            writer.save_prediction_errors(
+                experiment_dir,
+                result.prediction_records,
+            )
             prediction_errors = [
                 record
                 for record in result.prediction_records
@@ -1458,10 +1462,6 @@ class TemporalExperiment:
                 and "predicted_index" in record
                 and record["true_index"] != record["predicted_index"]
             ]
-            writer.save_prediction_errors(
-                experiment_dir,
-                prediction_errors,
-            )
 
             if hasattr(writer, "save_all_predictions"):
                 writer.save_all_predictions(
