@@ -228,7 +228,7 @@ def test_temporal_evaluator_label_names() -> None:
 
 
 
-def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
+def test_temporal_evaluator_rejects_output_classes_missing_from_mapping() -> None:
     class UnknownClassModel(torch.nn.Module):
         def forward(self, batch: TemporalBatch) -> torch.Tensor:
             logits = torch.zeros(batch.batch_size, 3, device=batch.x.device)
@@ -248,9 +248,9 @@ def test_temporal_evaluator_rejects_unmapped_predicted_class() -> None:
     try:
         evaluator.evaluate(DummyLoader())
     except ValueError as exc:
-        assert "missing from the configured label mapping" in str(exc)
+        assert "class dimension must match" in str(exc)
     else:
-        raise AssertionError("Expected unknown predicted class to be rejected.")
+        raise AssertionError("Expected output classes missing from the mapping to be rejected.")
 
 
 
@@ -265,3 +265,98 @@ def test_temporal_evaluator_rejects_duplicate_label_indices() -> None:
         assert "unique, contiguous" in str(exc)
     else:
         raise AssertionError("Expected duplicate class indices to be rejected.")
+
+
+
+def test_temporal_evaluator_rejects_too_few_output_classes() -> None:
+    class TwoClassModel(torch.nn.Module):
+        def forward(self, batch: TemporalBatch) -> torch.Tensor:
+            return torch.zeros(batch.batch_size, 2, device=batch.x.device)
+
+    evaluator = TemporalEvaluator(
+        model=TwoClassModel(),
+        device="cpu",
+        index_to_label={0: "feeding", 1: "walking", 2: "standing"},
+    )
+
+    class DummyLoader:
+        def __iter__(self):
+            yield make_batch()
+
+    try:
+        evaluator.evaluate(DummyLoader())
+    except ValueError as exc:
+        assert "class dimension must match" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched output class count to be rejected.")
+
+
+def test_temporal_evaluator_rejects_too_many_output_classes() -> None:
+    class FourClassModel(torch.nn.Module):
+        def forward(self, batch: TemporalBatch) -> torch.Tensor:
+            return torch.zeros(batch.batch_size, 4, device=batch.x.device)
+
+    evaluator = TemporalEvaluator(
+        model=FourClassModel(),
+        device="cpu",
+        index_to_label={0: "feeding", 1: "walking", 2: "standing"},
+    )
+
+    class DummyLoader:
+        def __iter__(self):
+            yield make_batch()
+
+    try:
+        evaluator.evaluate(DummyLoader())
+    except ValueError as exc:
+        assert "class dimension must match" in str(exc)
+    else:
+        raise AssertionError("Expected extra output class to be rejected.")
+
+
+def test_temporal_evaluator_rejects_output_batch_size_mismatch() -> None:
+    class WrongBatchSizeModel(torch.nn.Module):
+        def forward(self, batch: TemporalBatch) -> torch.Tensor:
+            return torch.zeros(batch.batch_size + 1, 3, device=batch.x.device)
+
+    evaluator = TemporalEvaluator(
+        model=WrongBatchSizeModel(),
+        device="cpu",
+        index_to_label={0: "feeding", 1: "walking", 2: "standing"},
+    )
+
+    class DummyLoader:
+        def __iter__(self):
+            yield make_batch()
+
+    try:
+        evaluator.evaluate(DummyLoader())
+    except ValueError as exc:
+        assert "batch dimension must match" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched output batch size to be rejected.")
+
+
+def test_temporal_evaluator_rejects_target_outside_model_class_range() -> None:
+    class TwoClassModel(torch.nn.Module):
+        def forward(self, batch: TemporalBatch) -> torch.Tensor:
+            return torch.zeros(batch.batch_size, 2, device=batch.x.device)
+
+    batch = make_batch()
+    batch.y = torch.tensor([0, 2], dtype=torch.long)
+
+    evaluator = TemporalEvaluator(
+        model=TwoClassModel(),
+        device="cpu",
+    )
+
+    class DummyLoader:
+        def __iter__(self):
+            yield batch
+
+    try:
+        evaluator.evaluate(DummyLoader())
+    except ValueError as exc:
+        assert "targets must be within the model output class range" in str(exc)
+    else:
+        raise AssertionError("Expected out-of-range target to be rejected.")

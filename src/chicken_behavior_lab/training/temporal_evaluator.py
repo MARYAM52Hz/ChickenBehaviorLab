@@ -168,6 +168,29 @@ class TemporalEvaluator:
                 raise ValueError(
                     "Model output must have shape [B, C]."
                 )
+            if logits.shape[0] != batch.batch_size:
+                raise ValueError(
+                    "Model output batch dimension must match "
+                    f"the input batch size ({batch.batch_size}); "
+                    f"received {logits.shape[0]}."
+                )
+            if logits.shape[1] < 1:
+                raise ValueError(
+                    "Model output must contain at least one class."
+                )
+            if self.index_to_label and logits.shape[1] != len(self.index_to_label):
+                raise ValueError(
+                    "Model output class dimension must match the configured "
+                    f"label mapping ({len(self.index_to_label)}); "
+                    f"received {logits.shape[1]}."
+                )
+
+            true_values = batch.y.long()
+            if torch.any(true_values < 0) or torch.any(true_values >= logits.shape[1]):
+                raise ValueError(
+                    "Evaluation targets must be within the model output "
+                    f"class range [0, {logits.shape[1] - 1}]."
+                )
 
             probabilities = torch.softmax(
                 logits,
@@ -183,8 +206,6 @@ class TemporalEvaluator:
                 probabilities,
                 dim=-1,
             ).values
-
-            true_values = batch.y.long()
 
             for index in range(
                 batch.batch_size
