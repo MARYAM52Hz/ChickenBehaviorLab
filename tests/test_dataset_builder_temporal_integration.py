@@ -22,7 +22,7 @@ def test_dataset_builder_output_flows_into_temporal_pyg_dataset() -> None:
         frame_mask=np.asarray([True, True], dtype=bool),
         keypoint_mask=np.ones((2, 3), dtype=bool),
         frame_ids=("100", "101"),
-        feature_names=("position_x", "position_y"),
+        feature_names=("x", "y"),
     )
     label_encoder = BehaviorLabelEncoder(
         [BehaviorLabel(behavior_id="walking", name="Walking")]
