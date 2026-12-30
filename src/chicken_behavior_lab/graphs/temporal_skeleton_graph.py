@@ -50,6 +50,11 @@ class TemporalSkeletonGraph:
         return self.node_features.shape[0]
 
     @property
+    def temporal_length(self) -> int:
+        """Return the temporal dimension using the canonical dataset contract."""
+        return self.num_frames
+
+    @property
     def num_nodes(self) -> int:
         return self.node_features.shape[1]
 
