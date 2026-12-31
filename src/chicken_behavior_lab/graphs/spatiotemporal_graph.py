@@ -5,6 +5,28 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def _validate_real_finite_array(values: np.ndarray, name: str) -> None:
+    raw = np.asarray(values)
+    if not np.issubdtype(raw.dtype, np.number) or np.issubdtype(
+        raw.dtype, np.complexfloating
+    ):
+        raise TypeError(f"{name} must use a real numeric dtype.")
+    if not np.isfinite(raw).all():
+        raise ValueError(f"{name} must contain only finite values.")
+
+
+def _validate_binary_mask(mask: np.ndarray, name: str) -> None:
+    raw = np.asarray(mask)
+    if raw.dtype == np.bool_:
+        return
+    if not np.issubdtype(raw.dtype, np.number) or np.issubdtype(
+        raw.dtype, np.complexfloating
+    ):
+        raise TypeError(f"{name} must use boolean or real numeric values.")
+    if not np.isfinite(raw).all() or not np.isin(raw, (0, 1)).all():
+        raise ValueError(f"{name} must contain only boolean or 0/1 values.")
+
+
 @dataclass(slots=True)
 class SpatioTemporalGraph:
     """
@@ -92,6 +114,9 @@ class SpatioTemporalGraph:
                 "node_features must have shape "
                 "(N, F)."
             )
+        if any(size == 0 for size in self.node_features.shape):
+            raise ValueError("node_features must have non-zero N and F dimensions.")
+        _validate_real_finite_array(self.node_features, "node_features")
 
         if self.edge_index.ndim != 2:
             raise ValueError(
@@ -104,17 +129,39 @@ class SpatioTemporalGraph:
                 "edge_index must have shape "
                 "(2, E)."
             )
+        if self.edge_index.size and not np.issubdtype(
+            self.edge_index.dtype, np.integer
+        ):
+            raise TypeError("edge_index must use an integer dtype.")
 
         if self.edge_features.ndim != 2:
             raise ValueError(
                 "edge_features must have shape "
                 "(E, D)."
             )
+        if self.edge_features.shape[1] == 0:
+            raise ValueError("edge_features must have a non-zero feature dimension.")
+        _validate_real_finite_array(self.edge_features, "edge_features")
 
         if self.edge_type.ndim != 1:
             raise ValueError(
                 "edge_type must have shape (E,)."
             )
+        if self.edge_type.size and not np.issubdtype(
+            self.edge_type.dtype, np.integer
+        ):
+            raise TypeError("edge_type must use an integer dtype.")
+
+        for name, value in (
+            ("num_frames", self.num_frames),
+            ("num_keypoints", self.num_keypoints),
+        ):
+            if isinstance(value, (bool, np.bool_)) or not isinstance(
+                value, (int, np.integer)
+            ):
+                raise TypeError(f"{name} must be a positive integer.")
+            if value <= 0:
+                raise ValueError(f"{name} must be a positive integer.")
 
         num_nodes = self.node_features.shape[0]
 
@@ -149,11 +196,15 @@ class SpatioTemporalGraph:
                 "num_frames."
             )
 
-        if self.frame_mask is not None and self.frame_mask.shape != (self.num_frames,):
-            raise ValueError("frame_mask must have shape (T,).")
+        if self.frame_mask is not None:
+            if self.frame_mask.shape != (self.num_frames,):
+                raise ValueError("frame_mask must have shape (T,).")
+            _validate_binary_mask(self.frame_mask, "frame_mask")
 
-        if self.node_mask is not None and self.node_mask.shape != (num_nodes,):
-            raise ValueError("node_mask must have shape (T * V,).")
+        if self.node_mask is not None:
+            if self.node_mask.shape != (num_nodes,):
+                raise ValueError("node_mask must have shape (T * V,).")
+            _validate_binary_mask(self.node_mask, "node_mask")
 
         if num_edges > 0:
             if np.any(self.edge_index < 0):
