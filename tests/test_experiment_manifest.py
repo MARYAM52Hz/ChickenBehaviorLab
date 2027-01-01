@@ -166,6 +166,33 @@ def test_manifest_json_is_valid(tmp_path):
     assert payload["reproducibility"]["seed"] == 42
 
 
+@pytest.mark.parametrize("schema_version", [0, -1])
+def test_manifest_rejects_schema_versions_below_supported_range(schema_version):
+    manifest = make_manifest()
+    manifest.schema_version = schema_version
+
+    with pytest.raises(ValueError, match="schema_version must be >= 1"):
+        manifest.validate()
+
+
+@pytest.mark.parametrize("schema_version", [2, 3, 999])
+def test_manifest_rejects_unsupported_future_schema_versions(schema_version):
+    manifest = make_manifest()
+    manifest.schema_version = schema_version
+
+    with pytest.raises(ValueError, match="Unsupported schema_version"):
+        manifest.validate()
+
+
+@pytest.mark.parametrize("schema_version", [True, 1.0, "1", None])
+def test_manifest_rejects_non_integer_schema_versions(schema_version):
+    manifest = make_manifest()
+    manifest.schema_version = schema_version
+
+    with pytest.raises(TypeError, match="schema_version must be an integer"):
+        manifest.validate()
+
+
 def test_manifest_records_independent_split_and_training_seeds():
     manifest = make_manifest(
         seed=None,
