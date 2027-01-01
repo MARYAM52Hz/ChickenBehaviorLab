@@ -252,8 +252,20 @@ class ExperimentManifest:
         if not self.created_at_utc.strip():
             raise ValueError("created_at_utc must not be empty.")
 
+        if (
+            isinstance(self.schema_version, bool)
+            or not isinstance(self.schema_version, int)
+        ):
+            raise TypeError("schema_version must be an integer.")
+
         if self.schema_version < 1:
             raise ValueError("schema_version must be >= 1.")
+
+        if self.schema_version > 1:
+            raise ValueError(
+                f"Unsupported schema_version {self.schema_version}; "
+                "this version supports schema_version 1."
+            )
 
         if not self.dataset_fingerprint:
             raise ValueError("dataset_fingerprint must not be empty.")
