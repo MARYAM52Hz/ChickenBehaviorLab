@@ -100,3 +100,64 @@ def test_temporal_batch_rejects_non_boolean_masks():
     import pytest
     with pytest.raises(TypeError, match="frame_mask must use torch.bool"):
         batch.validate()
+
+
+def test_temporal_batch_rejects_nodes_in_invalid_frames():
+    dataset = TemporalPyGDataset([make_sample("invalid_frame_nodes", 2, 0)])
+    batch = TemporalCollator()([dataset[0]])
+    batch.frame_mask[0, 0] = False
+
+    import pytest
+    with pytest.raises(ValueError, match="node_mask cannot mark nodes valid"):
+        batch.validate()
+
+
+def test_temporal_collator_accepts_single_integer_label():
+    dataset = TemporalPyGDataset([make_sample("scalar_label", 2, 0)])
+    sample = dataset[0]
+    sample.y = torch.tensor([3], dtype=torch.int32)
+
+    batch = TemporalCollator()([sample])
+
+    assert batch.y.tolist() == [3]
+    assert batch.y.dtype == torch.long
+
+
+def test_temporal_collator_rejects_empty_label():
+    dataset = TemporalPyGDataset([make_sample("empty_label", 2, 0)])
+    sample = dataset[0]
+    sample.y = torch.empty((0,), dtype=torch.long)
+
+    import pytest
+    with pytest.raises(ValueError, match="exactly one value"):
+        TemporalCollator()([sample])
+
+
+def test_temporal_collator_rejects_multi_value_label():
+    dataset = TemporalPyGDataset([make_sample("multi_label", 2, 0)])
+    sample = dataset[0]
+    sample.y = torch.tensor([0, 1], dtype=torch.long)
+
+    import pytest
+    with pytest.raises(ValueError, match="exactly one value"):
+        TemporalCollator()([sample])
+
+
+def test_temporal_collator_rejects_float_label():
+    dataset = TemporalPyGDataset([make_sample("float_label", 2, 0)])
+    sample = dataset[0]
+    sample.y = torch.tensor([1.0], dtype=torch.float32)
+
+    import pytest
+    with pytest.raises(TypeError, match="integer, non-boolean dtype"):
+        TemporalCollator()([sample])
+
+
+def test_temporal_collator_rejects_boolean_label():
+    dataset = TemporalPyGDataset([make_sample("bool_label", 2, 0)])
+    sample = dataset[0]
+    sample.y = torch.tensor([True], dtype=torch.bool)
+
+    import pytest
+    with pytest.raises(TypeError, match="integer, non-boolean dtype"):
+        TemporalCollator()([sample])

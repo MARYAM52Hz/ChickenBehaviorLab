@@ -59,6 +59,8 @@ class TemporalBatch:
         ):
             if mask.dtype != torch.bool:
                 raise TypeError(f"{name} must use torch.bool.")
+        if torch.any(self.node_mask & ~self.frame_mask.unsqueeze(-1)):
+            raise ValueError("node_mask cannot mark nodes valid in an invalid frame.")
         if not torch.isfinite(self.x).all():
             raise ValueError("x must contain only finite values.")
         if self.edge_index.ndim != 2 or self.edge_index.shape[0] != 2:

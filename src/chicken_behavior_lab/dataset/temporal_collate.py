@@ -55,7 +55,27 @@ class TemporalCollator:
                     raise ValueError(f"edge_attr shape mismatch at sample {index}.")
                 edge_attr[index, :length] = data.edge_attr
 
-        y = torch.stack([data.y.view(-1)[0] for data in data_list]).long()
+        labels = []
+        for index, data in enumerate(data_list):
+            label = getattr(data, "y", None)
+            if not isinstance(label, torch.Tensor):
+                raise TypeError(f"Label at sample {index} must be a torch.Tensor.")
+            if label.numel() != 1:
+                raise ValueError(
+                    f"Label at sample {index} must contain exactly one value."
+                )
+            if label.dtype not in (
+                torch.uint8,
+                torch.int8,
+                torch.int16,
+                torch.int32,
+                torch.int64,
+            ):
+                raise TypeError(
+                    f"Label at sample {index} must use an integer, non-boolean dtype."
+                )
+            labels.append(label.reshape(()).long())
+        y = torch.stack(labels)
         frame_batches: list[Batch] = []
         for t in range(max_t):
             graphs = []
