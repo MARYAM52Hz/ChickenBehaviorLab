@@ -181,3 +181,51 @@ def test_checkpoint_rejects_incomplete_experiment_identity(tmp_path) -> None:
         assert "missing fields" in str(exc)
     else:
         raise AssertionError("Expected incomplete experiment identity to be rejected.")
+
+
+def test_checkpoint_save_preserves_existing_file_if_serialization_fails(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    import chicken_behavior_lab.training.checkpoint as checkpoint_module
+
+    model = TinyModel()
+    manager = CheckpointManager(tmp_path, "protected.pt")
+    original_path = manager.save(model=model, epoch=2)
+    original_checkpoint = manager.load(original_path)
+
+    def fail_after_partial_write(checkpoint, destination) -> None:
+        destination.write(b"partial checkpoint data")
+        raise OSError("simulated disk write failure")
+
+    monkeypatch.setattr(
+        checkpoint_module.torch,
+        "save",
+        fail_after_partial_write,
+    )
+
+    try:
+        manager.save(model=model, epoch=9)
+    except OSError as exc:
+        assert "simulated disk write failure" in str(exc)
+    else:
+        raise AssertionError("Expected checkpoint serialization to fail.")
+
+    # The previous checkpoint must remain intact and loadable.
+    preserved_checkpoint = manager.load(original_path)
+    assert preserved_checkpoint["epoch"] == original_checkpoint["epoch"] == 2
+
+    # Failed writes must not leave temporary files behind.
+    assert list(tmp_path.glob(".protected.pt.*.tmp")) == []
+
+
+def test_checkpoint_save_atomically_replaces_existing_file(tmp_path) -> None:
+    model = TinyModel()
+    manager = CheckpointManager(tmp_path, "replace.pt")
+
+    manager.save(model=model, epoch=1)
+    manager.save(model=model, epoch=5)
+
+    checkpoint = manager.load()
+    assert checkpoint["epoch"] == 5
+    assert list(tmp_path.glob(".replace.pt.*.tmp")) == []

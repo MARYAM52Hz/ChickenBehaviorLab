@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+import os
 from pathlib import Path
+import tempfile
 from typing import Any
 
 import torch
@@ -117,7 +119,31 @@ class CheckpointManager:
         }
 
         self._validate_checkpoint(checkpoint)
-        torch.save(checkpoint, checkpoint_path)
+
+        # Write to a temporary file in the destination directory so that
+        # os.replace() is an atomic same-filesystem replacement.
+        file_descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{checkpoint_path.name}.",
+            suffix=".tmp",
+            dir=checkpoint_path.parent,
+        )
+        temporary_path = Path(temporary_name)
+
+        try:
+            with os.fdopen(file_descriptor, "wb") as temporary_file:
+                torch.save(checkpoint, temporary_file)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+
+            os.replace(temporary_path, checkpoint_path)
+        except BaseException:
+            # If fdopen itself fails, the descriptor may still be open.
+            try:
+                os.close(file_descriptor)
+            except OSError:
+                pass
+            temporary_path.unlink(missing_ok=True)
+            raise
 
         return checkpoint_path
 
